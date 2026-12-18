@@ -1,3 +1,57 @@
 from django.db import models
+from django.db.models import Q
 
-# Create your models here.
+
+class Product(models.Model):
+    sku = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=200)
+    reorder_level = models.PositiveIntegerField(default=10)
+
+    def __str__(self):
+        return f"{self.sku} - {self.name}"
+
+
+class Warehouse(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class StockLevel(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "warehouse"], name="unique_product_warehouse"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.product.sku} @ {self.warehouse}: {self.quantity}"
+
+
+class Order(models.Model):
+    # A repeated request with the same reference cannot create a second order
+    reference = models.CharField(max_length=100, unique=True)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="order_quantity_positive"
+            )
+        ]
+
+
+class StockMovement(models.Model):
+    stock = models.ForeignKey(StockLevel, on_delete=models.PROTECT)
+    change = models.IntegerField()  # positive = received, negative = sold
+    order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
