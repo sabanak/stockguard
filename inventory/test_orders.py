@@ -3,15 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from django.db import connection
 
-from inventory.models import Order, Product, StockLevel, StockMovement, Warehouse
+from inventory.models import Order, StockMovement
 from inventory.services import InsufficientStock, place_order
-
-
-@pytest.fixture
-def stock():
-    product = Product.objects.create(sku="A1", name="Widget")
-    warehouse = Warehouse.objects.create(name="Main")
-    return StockLevel.objects.create(product=product, warehouse=warehouse, quantity=10)
 
 
 def make_order(stock, reference, quantity=1):
