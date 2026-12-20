@@ -1,0 +1,238 @@
+# Development guide
+
+How to work on StockGuard day to day: commands, Git workflow and fixes for problems already met on this project.
+
+## Daily workflow
+
+Every change goes through a short branch and a pull request, even when working alone.
+
+```powershell
+git switch main
+git pull
+git switch -c short-branch-name
+# make changes
+ruff check . --fix
+ruff format .
+pytest
+git status
+git add .
+git commit -m "Clear message in the imperative"
+git push -u origin short-branch-name
+```
+
+Then:
+
+1. Open the pull request link that `git push` prints.
+2. Check the **Files changed** tab. `.env`, `.venv` and `db.sqlite3` must never appear there.
+3. Wait for the CI check to turn green. Do not merge on red.
+4. Click **Merge pull request**, **Confirm merge**, then **Delete branch**.
+5. Update your copy:
+
+```powershell
+git switch main
+git pull
+```
+
+### Branch names
+
+Short and descriptive, in lowercase with hyphens: `add-order-api`, `fix-ci`, `add-low-stock-alerts`.
+
+### Commit messages
+
+One line, imperative, specific: `Add order service with row locking`, not `changes` or `fixed stuff`.
+
+## Git command reference
+
+### Starting
+
+```powershell
+git clone https://github.com/sabanak/stockguard.git   # copy the repo
+cd stockguard
+git status                                            # what changed?
+git branch                                            # list branches
+git branch --show-current                             # which branch am I on?
+```
+
+### Branches
+
+```powershell
+git switch -c new-branch        # create and switch
+git switch main                 # switch to an existing branch
+git branch -d old-branch        # delete a merged branch
+git branch -D old-branch        # force-delete (loses unmerged work)
+git push origin --delete old-branch   # delete on GitHub
+```
+
+A branch cannot be deleted while it is checked out. Switch to `main` first.
+
+### Saving work
+
+```powershell
+git add .                       # stage everything
+git add path\to\file.py         # stage one file
+git commit -m "Message"         # save a snapshot
+git push -u origin branch-name  # first push of a branch
+git push                        # later pushes
+git pull                        # get the latest changes
+```
+
+### Looking around
+
+```powershell
+git log --oneline -5            # last 5 commits
+git log --oneline main..branch  # commits a branch has beyond main
+git diff                        # unstaged changes
+git diff main branch --stat     # files that differ between two branches
+git show --stat HEAD            # files in the latest commit
+git ls-files                    # files Git tracks
+git check-ignore -v file        # is this file ignored, and by which rule?
+```
+
+### Undoing things
+
+```powershell
+git restore file.py             # discard unsaved changes to a file
+git restore --staged file.py    # unstage a file, keep the changes
+git reset --soft HEAD~1         # undo the last commit, keep the changes
+git stash                       # set changes aside temporarily
+git stash pop                   # bring them back
+```
+
+### Stop tracking a file but keep it on disk
+
+```powershell
+git rm -r --cached .vscode
+git commit -m "Stop tracking .vscode"
+```
+
+Also make sure the path is listed in `.gitignore`. Adding it there alone does not untrack a file that is already committed.
+
+## Project commands
+
+```powershell
+.venv\Scripts\activate                 # activate the virtual environment
+python manage.py runserver             # start the dev server
+python manage.py makemigrations        # create migrations after model changes
+python manage.py migrate               # apply migrations
+python manage.py createsuperuser       # create an admin user
+python manage.py check                 # Django system check
+python manage.py makemigrations --check --dry-run   # fail if a migration is missing
+pytest -v                              # tests, verbose
+ruff check . --fix                     # lint and auto-fix
+ruff format .                          # format
+```
+
+Save dependencies after installing a package. In PowerShell, use one of these forms, because the plain `>` redirect writes UTF-16 and breaks `pip install -r`:
+
+```powershell
+cmd /c "pip freeze > requirements.txt"
+```
+
+## Secrets
+
+- `SECRET_KEY` and database settings live in `.env`, which is ignored by Git.
+- `.env.example` is committed and holds placeholders only.
+- If a real secret is ever committed, treat it as leaked: generate a new one. Deleting it in a later commit does not remove it from history.
+- CI uses a throwaway `SECRET_KEY` defined in `.github/workflows/ci.yml`. It is not a real secret.
+
+## CI
+
+The workflow in `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests:
+
+1. Install dependencies from `requirements.txt`
+2. `ruff check .`
+3. `ruff format --check .`
+4. `pytest` against a PostgreSQL service container
+
+Reproduce it locally before pushing:
+
+```powershell
+pip install -r requirements.txt
+ruff check .
+ruff format --check .
+pytest
+```
+
+When a run fails, open the run on the **Actions** tab, expand the step with the red cross and read the last lines.
+
+## Troubleshooting
+
+### `git push` returns 403
+
+The account signed in on this computer is not the owner of the repo. Open **Credential Manager**, then **Windows Credentials**, remove the `git:https://github.com` entry and push again. Sign in as the repo owner in the browser window.
+
+### `could not create work tree dir ... Permission denied` on clone
+
+The target folder is not writable for your user. Clone into a folder you own, for example `D:\dev`.
+
+### `Rename from '.git/....lock' to '.git/...' failed`
+
+Another program has a Git file open. Usually VS Code's background Git, antivirus scanning, or a sync tool.
+
+1. Answer `n` at the prompt.
+2. Close VS Code and other terminals.
+3. With no Git command running, remove stale locks:
+   ```powershell
+   Remove-Item .git\HEAD.lock, .git\index.lock, .git\config.lock -ErrorAction SilentlyContinue
+   ```
+4. Exclude the project folder from antivirus real-time scanning and turn off `git.autofetch` in VS Code.
+
+A push that printed `* [new branch] ...` before the error did reach GitHub. Only the local bookkeeping failed.
+
+### `requirements.txt` shows as binary on GitHub
+
+It was saved as UTF-16 by a PowerShell redirect. Recreate it with `cmd /c "pip freeze > requirements.txt"`.
+
+### Ruff reports `E501` in `config/settings.py`
+
+The root `pyproject.toml` must contain:
+
+```toml
+[tool.ruff.lint.per-file-ignores]
+"**/settings.py" = ["E501"]
+```
+
+Make sure no second `pyproject.toml` or a `ruff.toml` overrides it.
+
+### pytest crashes with an `INTERNALERROR` in `_pytest`
+
+The Python install is too old for the pytest version. Use Python 3.12 or newer:
+
+```powershell
+deactivate
+Remove-Item -Recurse -Force .venv
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+On Windows, `python` runs the version on your PATH, while `py -3.12` selects a specific installed version.
+
+### `permission denied to create database` when running pytest
+
+Give the database user the right to create test databases:
+
+```sql
+ALTER USER stockguard CREATEDB;
+```
+
+### `connection refused` from Django
+
+PostgreSQL is not running or `DB_PORT` is wrong. Check the service with `Get-Service *postgres*` and the port in `postgresql.conf`.
+
+### Checkout fails because `.vscode/settings.json` would be overwritten
+
+Move the local copy aside, switch branches, then move it back:
+
+```powershell
+Move-Item .vscode\settings.json $env:TEMP\vscode-settings-backup.json
+```
+
+## Pull request checklist
+
+- [ ] Branch is up to date with `main`
+- [ ] `ruff check .`, `ruff format --check .` and `pytest` pass locally
+- [ ] New or changed behaviour has a test
+- [ ] No secrets, `.env`, `.venv` or `db.sqlite3` in **Files changed**
+- [ ] README updated if setup or behaviour changed
+- [ ] CI is green before merging
