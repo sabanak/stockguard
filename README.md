@@ -1,1 +1,202 @@
-# stockguard
+# StockGuard
+
+StockGuard is a Django-based inventory system that stops small retailers from overselling and warns them before items run out.
+
+## The problem
+
+Shops that sell in store and online often track stock in spreadsheets or separate tools. That leads to three recurring problems:
+
+- **Overselling:** two customers buy the last item at the same moment.
+- **Stock-outs:** popular items run out before anyone notices.
+- **No history:** nobody can explain why a stock count changed.
+
+StockGuard keeps one reliable stock count, rejects orders that would push stock below zero, and records every change.
+
+## Status
+
+| Feature | Status |
+|---|---|
+| Products, warehouses, stock levels, orders, stock movements (Django admin) | Done |
+| Order service with row locking and duplicate protection | Done |
+| Order API (`POST /api/orders/`) | Done |
+| CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
+| Low-stock alerts (`check_low_stock` command) | Planned (next) |
+| Staff dashboard with auto-refresh | Planned |
+| API authentication | Planned |
+| Deployment, demo video | Planned |
+
+## Tech stack
+
+- Python 3.12
+- Django 6.1 and Django REST Framework
+- PostgreSQL 17
+- pytest, pytest-django and ruff
+- GitHub Actions
+
+## How it works
+
+### Data model
+
+| Model | Purpose |
+|---|---|
+| `Product` | A sellable item with a SKU and a reorder level |
+| `Warehouse` | A place that holds stock |
+| `StockLevel` | Quantity of one product in one warehouse (one row per pair, never negative) |
+| `Order` | A customer order, identified by a unique `reference` |
+| `StockMovement` | An audit record for every stock change |
+
+### Design decisions
+
+- **Row locking:** `place_order` locks the stock row with `select_for_update` inside a transaction. Concurrent orders for the same item run one after another, so they cannot both take the last unit.
+- **Idempotent orders:** each order has a unique `reference`. The service checks for an existing order after taking the lock, so a repeated request returns the original order and reduces stock only once.
+- **Audit trail:** the order, the stock change and the `StockMovement` are written in one transaction, so all three succeed or none do.
+- **Database constraints:** a unique constraint on product and warehouse, a positive-quantity check on orders, and unsigned quantity fields back up the application code.
+
+## Getting started (Windows, PowerShell)
+
+### Prerequisites
+
+- Python 3.12 (`py -3.12 --version`)
+- PostgreSQL 14 or newer, running locally
+- Git
+
+### Setup
+
+```powershell
+git clone https://github.com/sabanak/stockguard.git
+cd stockguard
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### Create the database
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres
+```
+
+```sql
+CREATE USER stockguard WITH PASSWORD 'stockguard';
+CREATE DATABASE stockguard OWNER stockguard;
+ALTER USER stockguard CREATEDB;
+\q
+```
+
+`CREATEDB` is needed because pytest creates its own test database. These credentials are for local development only.
+
+### Configure the environment
+
+Copy `.env.example` to `.env` and fill it in:
+
+```
+SECRET_KEY='generate-your-own'
+DEBUG=True
+DB_NAME=stockguard
+DB_USER=stockguard
+DB_PASSWORD=stockguard
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+Generate a secret key with:
+
+```powershell
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+```
+
+Never commit `.env`.
+
+### Run it
+
+```powershell
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Open `http://127.0.0.1:8000/admin` and add a warehouse, a product and a stock level.
+
+## API
+
+### `POST /api/orders/`
+
+Places an order and reduces stock.
+
+Request:
+
+```json
+{
+  "reference": "ORD-1001",
+  "product_id": 1,
+  "warehouse_id": 1,
+  "quantity": 2
+}
+```
+
+| Status | Meaning |
+|---|---|
+| `201 Created` | New order placed, stock reduced |
+| `200 OK` | This `reference` was already processed, stock unchanged |
+| `409 Conflict` | Not enough stock |
+| `404 Not Found` | No stock record for that product and warehouse |
+| `400 Bad Request` | Invalid input, for example a quantity of 0 |
+
+A repeated `reference` returns the original order, even if the second request had different details.
+
+Example:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Body '{"reference":"ORD-1001","product_id":1,"warehouse_id":1,"quantity":2}'
+```
+
+## Testing and quality
+
+```powershell
+pytest              # run all tests
+ruff check .        # lint
+ruff format --check .
+```
+
+The test suite includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+
+GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
+
+## Project structure
+
+```
+stockguard/
+├── .github/workflows/ci.yml   # lint and test on every PR
+├── config/                    # Django settings and root URLs
+├── inventory/
+│   ├── models.py              # data model
+│   ├── services.py            # place_order: locking, idempotency, audit
+│   ├── views.py               # order API view
+│   ├── urls.py                # API routes
+│   ├── admin.py
+│   ├── conftest.py            # shared test fixtures
+│   └── test_*.py              # tests
+├── .env.example
+├── pyproject.toml             # ruff settings
+├── pytest.ini
+└── requirements.txt
+```
+
+## Known limitations
+
+- The order API has no authentication yet, so it must not be exposed publicly.
+- Alerts run when the `check_low_stock` command is executed, not continuously.
+- Single-currency, single-tenant, with no payments or invoicing.
+
+## Roadmap
+
+1. Low-stock alerts and the `check_low_stock` command
+2. Staff dashboard showing stock levels and open alerts
+3. API authentication
+4. Deployment, architecture diagram and demo video
+
+Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
+
+## Contributing and development
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the daily workflow, Git commands and troubleshooting.
