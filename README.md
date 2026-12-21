@@ -10,7 +10,7 @@ Shops that sell in store and online often track stock in spreadsheets or separat
 - **Stock-outs:** popular items run out before anyone notices.
 - **No history:** nobody can explain why a stock count changed.
 
-StockGuard keeps one reliable stock count, rejects orders that would push stock below zero, and records every change.
+StockGuard keeps one reliable stock count, rejects orders that would push stock below zero, warns staff when an item is running low, and records every change.
 
 ## Status
 
@@ -20,8 +20,8 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | Order service with row locking and duplicate protection | Done |
 | Order API (`POST /api/orders/`) | Done |
 | CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
-| Low-stock alerts (`check_low_stock` command) | Planned (next) |
-| Staff dashboard with auto-refresh | Planned |
+| Low-stock alerts (`check_low_stock` command) | Done |
+| Staff dashboard with auto-refresh | Planned (next) |
 | API authentication | Planned |
 | Deployment, demo video | Planned |
 
@@ -44,12 +44,14 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | `StockLevel` | Quantity of one product in one warehouse (one row per pair, never negative) |
 | `Order` | A customer order, identified by a unique `reference` |
 | `StockMovement` | An audit record for every stock change |
+| `LowStockAlert` | A warning raised when a stock level reaches its product's reorder level |
 
 ### Design decisions
 
 - **Row locking:** `place_order` locks the stock row with `select_for_update` inside a transaction. Concurrent orders for the same item run one after another, so they cannot both take the last unit.
 - **Idempotent orders:** each order has a unique `reference`. The service checks for an existing order after taking the lock, so a repeated request returns the original order and reduces stock only once.
 - **Audit trail:** the order, the stock change and the `StockMovement` are written in one transaction, so all three succeed or none do.
+- **One open alert per item:** a partial unique constraint allows only one unresolved `LowStockAlert` per stock level, so overlapping checks cannot create duplicates. An alert is resolved automatically when stock recovers, and a later drop opens a new one.
 - **Database constraints:** a unique constraint on product and warehouse, a positive-quantity check on orders, and unsigned quantity fields back up the application code.
 
 ## Getting started (Windows, PowerShell)
@@ -150,6 +152,24 @@ Example:
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Body '{"reference":"ORD-1001","product_id":1,"warehouse_id":1,"quantity":2}'
 ```
 
+## Low-stock alerts
+
+A stock level is **low** when its quantity is at or below the product's reorder level. The `check_low_stock` command compares every stock level with its reorder level:
+
+```powershell
+python manage.py check_low_stock
+```
+
+```
+Opened 1 alert(s), resolved 0.
+```
+
+- It opens one alert for each low item that has no open alert.
+- It resolves open alerts for items whose stock has recovered.
+- Running it again changes nothing, so it is safe to schedule.
+
+Alerts appear in the Django admin under **Low stock alerts**. To check automatically, run the command on a schedule (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+
 ## Testing and quality
 
 ```powershell
@@ -158,7 +178,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API and the alert check. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -169,13 +189,17 @@ stockguard/
 ├── .github/workflows/ci.yml   # lint and test on every PR
 ├── config/                    # Django settings and root URLs
 ├── inventory/
+│   ├── management/commands/
+│   │   └── check_low_stock.py # opens and resolves low-stock alerts
 │   ├── models.py              # data model
 │   ├── services.py            # place_order: locking, idempotency, audit
+│   ├── alerts.py              # low-stock check logic
 │   ├── views.py               # order API view
 │   ├── urls.py                # API routes
 │   ├── admin.py
 │   ├── conftest.py            # shared test fixtures
 │   └── test_*.py              # tests
+├── docs/DEVELOPMENT.md        # workflow, Git commands, troubleshooting
 ├── .env.example
 ├── pyproject.toml             # ruff settings
 ├── pytest.ini
@@ -185,15 +209,14 @@ stockguard/
 ## Known limitations
 
 - The order API has no authentication yet, so it must not be exposed publicly.
-- Alerts run when the `check_low_stock` command is executed, not continuously.
+- Alerts are created when `check_low_stock` runs, not the moment stock drops.
 - Single-currency, single-tenant, with no payments or invoicing.
 
 ## Roadmap
 
-1. Low-stock alerts and the `check_low_stock` command
-2. Staff dashboard showing stock levels and open alerts
-3. API authentication
-4. Deployment, architecture diagram and demo video
+1. Staff dashboard showing stock levels and open alerts
+2. API authentication
+3. Deployment, architecture diagram and demo video
 
 Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
 
