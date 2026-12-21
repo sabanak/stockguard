@@ -18,7 +18,10 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 
+from inventory.dashboard import dashboard
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("inventory.urls")),
+    path("dashboard/", dashboard, name="dashboard"),
 ]
