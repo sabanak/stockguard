@@ -55,3 +55,19 @@ class StockMovement(models.Model):
     change = models.IntegerField()  # positive = received, negative = sold
     order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class LowStockAlert(models.Model):
+    stock = models.ForeignKey(StockLevel, on_delete=models.PROTECT)
+    quantity_at_alert = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["stock"],
+                condition=Q(resolved_at__isnull=True),
+                name="one_open_alert_per_stock",
+            )
+        ]

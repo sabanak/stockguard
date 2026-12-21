@@ -115,6 +115,7 @@ python manage.py runserver             # start the dev server
 python manage.py makemigrations        # create migrations after model changes
 python manage.py migrate               # apply migrations
 python manage.py createsuperuser       # create an admin user
+python manage.py check_low_stock       # open and resolve low-stock alerts
 python manage.py check                 # Django system check
 python manage.py makemigrations --check --dry-run   # fail if a migration is missing
 pytest -v                              # tests, verbose
@@ -122,11 +123,42 @@ ruff check . --fix                     # lint and auto-fix
 ruff format .                          # format
 ```
 
-Save dependencies after installing a package. In PowerShell, use one of these forms, because the plain `>` redirect writes UTF-16 and breaks `pip install -r`:
+Save dependencies after installing a package. In PowerShell, use this form, because the plain `>` redirect writes UTF-16 and breaks `pip install -r`:
 
 ```powershell
 cmd /c "pip freeze > requirements.txt"
 ```
+
+Commit new migration files together with the model change that created them.
+
+## Low-stock alerts
+
+`LowStockAlert` records a warning for a stock level whose quantity is at or below its product's reorder level. The logic lives in `inventory/alerts.py` and the command in `inventory/management/commands/check_low_stock.py`.
+
+Try it by hand:
+
+1. In the admin, set a stock quantity at or below the product's reorder level.
+2. Run `python manage.py check_low_stock` and expect `Opened 1 alert(s), resolved 0.`
+3. Run it again and expect `Opened 0 alert(s), resolved 0.`
+4. Raise the quantity, run it once more and expect `resolved 1`.
+
+### Running it on a schedule
+
+The command is safe to run repeatedly, so schedule it every few minutes.
+
+**Linux server (cron):**
+
+```
+*/5 * * * * cd /path/to/stockguard && .venv/bin/python manage.py check_low_stock
+```
+
+**Windows (Task Scheduler):** create a basic task that repeats every 5 minutes, with:
+
+- Program: `D:\dev\stockguard\.venv\Scripts\python.exe`
+- Arguments: `manage.py check_low_stock`
+- Start in: `D:\dev\stockguard`
+
+Adjust the paths to your machine.
 
 ## Secrets
 
@@ -220,6 +252,10 @@ ALTER USER stockguard CREATEDB;
 
 PostgreSQL is not running or `DB_PORT` is wrong. Check the service with `Get-Service *postgres*` and the port in `postgresql.conf`.
 
+### `Unknown command: 'check_low_stock'`
+
+Django cannot find the command. Check that the file is at `inventory/management/commands/check_low_stock.py` and that both the `management` and `commands` folders contain an empty `__init__.py`.
+
 ### Checkout fails because `.vscode/settings.json` would be overwritten
 
 Move the local copy aside, switch branches, then move it back:
@@ -232,7 +268,8 @@ Move-Item .vscode\settings.json $env:TEMP\vscode-settings-backup.json
 
 - [ ] Branch is up to date with `main`
 - [ ] `ruff check .`, `ruff format --check .` and `pytest` pass locally
+- [ ] `python manage.py makemigrations --check --dry-run` reports no changes
 - [ ] New or changed behaviour has a test
 - [ ] No secrets, `.env`, `.venv` or `db.sqlite3` in **Files changed**
-- [ ] README updated if setup or behaviour changed
+- [ ] README status table and project structure updated
 - [ ] CI is green before merging
