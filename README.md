@@ -21,8 +21,8 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | Order API (`POST /api/orders/`) | Done |
 | CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
 | Low-stock alerts (`check_low_stock` command) | Done |
-| Staff dashboard with auto-refresh | Planned (next) |
-| API authentication | Planned |
+| Staff dashboard with auto-refresh | Done |
+| API authentication | Planned (next) |
 | Deployment, demo video | Planned |
 
 ## Tech stack
@@ -168,7 +168,19 @@ Opened 1 alert(s), resolved 0.
 - It resolves open alerts for items whose stock has recovered.
 - Running it again changes nothing, so it is safe to schedule.
 
-Alerts appear in the Django admin under **Low stock alerts**. To check automatically, run the command on a schedule (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+Alerts appear in the Django admin under **Low stock alerts** and on the dashboard. To check automatically, run the command on a schedule (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+
+## Dashboard
+
+Staff open `/dashboard/` to see the state of the stock at a glance:
+
+- Three counters: stock lines, items that are low right now, and open alerts.
+- A table of open alerts with the quantity when each was raised.
+- A table of every stock level with a **LOW** or **OK** badge.
+
+The page reloads itself every 10 seconds and follows the system's light or dark mode. It requires a staff login and redirects anonymous visitors to the admin login.
+
+The LOW badges are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
 
 ## Testing and quality
 
@@ -178,7 +190,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API and the alert check. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API, the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -194,6 +206,9 @@ stockguard/
 │   ├── models.py              # data model
 │   ├── services.py            # place_order: locking, idempotency, audit
 │   ├── alerts.py              # low-stock check logic
+│   ├── dashboard.py           # staff dashboard view
+│   ├── templates/inventory/
+│   │   └── dashboard.html     # dashboard page
 │   ├── views.py               # order API view
 │   ├── urls.py                # API routes
 │   ├── admin.py
@@ -210,13 +225,14 @@ stockguard/
 
 - The order API has no authentication yet, so it must not be exposed publicly.
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
+- The dashboard reloads the page every 10 seconds. It is not a live push.
 - Single-currency, single-tenant, with no payments or invoicing.
 
 ## Roadmap
 
-1. Staff dashboard showing stock levels and open alerts
-2. API authentication
-3. Deployment, architecture diagram and demo video
+1. API authentication
+2. Deployment
+3. Architecture diagram, screenshots and a short demo video
 
 Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
 

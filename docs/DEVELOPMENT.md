@@ -160,6 +160,42 @@ The command is safe to run repeatedly, so schedule it every few minutes.
 
 Adjust the paths to your machine.
 
+## Dashboard
+
+The page is served by `inventory/dashboard.py` and the template `inventory/templates/inventory/dashboard.html`, at `/dashboard/`. It needs a staff login, so sign in at `/admin` first.
+
+## Verifying that everything works
+
+Run this after any significant change, and before a demo.
+
+### Automated checks
+
+```powershell
+python manage.py check
+python manage.py makemigrations --check --dry-run
+ruff check .
+ruff format --check .
+pytest -v
+```
+
+Expected: no issues, no changes detected, all files formatted, and every test passing.
+
+### Manual walk-through
+
+Start the server with `python manage.py runserver`, then:
+
+1. **Data:** in `/admin`, make sure a warehouse, a product (reorder level 3) and a stock level (quantity 10) exist.
+2. **Order:** `POST /api/orders/` with a new `reference` returns `201`, and the stock quantity drops in the admin.
+3. **Duplicate:** send the same `reference` again. It returns `200` and stock does not change.
+4. **Too many:** order more than is in stock. It returns `409` and stock does not change.
+5. **Bad input:** a quantity of `0` returns `400`, and an unknown `product_id` returns `404`.
+6. **Audit:** the admin shows one `Order` and one `StockMovement` for the successful order.
+7. **Low stock:** order until quantity is at or below the reorder level. On the dashboard (`/dashboard/`) the row shows **LOW** after the next refresh.
+8. **Alert:** run `python manage.py check_low_stock`. It prints `Opened 1 alert(s), resolved 0.` and the alert appears on the dashboard. Running it again opens nothing new.
+9. **Recovery:** raise the quantity in the admin and run `check_low_stock`. It reports `resolved 1` and the alert disappears from the dashboard.
+10. **Access:** open `/dashboard/` in a private window while signed out. It redirects to the admin login.
+11. **CI:** the latest run on `main` in the **Actions** tab has a green tick.
+
 ## Secrets
 
 - `SECRET_KEY` and database settings live in `.env`, which is ignored by Git.
@@ -255,6 +291,14 @@ PostgreSQL is not running or `DB_PORT` is wrong. Check the service with `Get-Ser
 ### `Unknown command: 'check_low_stock'`
 
 Django cannot find the command. Check that the file is at `inventory/management/commands/check_low_stock.py` and that both the `management` and `commands` folders contain an empty `__init__.py`.
+
+### `ImportError: cannot import name 'dashboard'`
+
+`config/urls.py` imports a function that Python cannot find. The usual cause is an empty or unsaved `inventory/dashboard.py`. Check it with `Get-Content inventory\dashboard.py`, paste the view back in and save with `Ctrl+S`. Because Django loads `urls.py` on every request, this error makes every API test fail, not just the dashboard ones.
+
+### `TemplateDoesNotExist: inventory/dashboard.html`
+
+The template must be at `inventory/templates/inventory/dashboard.html`, which means a `templates` folder in the app and a second `inventory` folder inside it.
 
 ### Checkout fails because `.vscode/settings.json` would be overwritten
 
