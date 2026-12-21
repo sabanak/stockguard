@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="10">
+  <title>StockGuard dashboard</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #667085;
+      --line: #e4e7ec; --low-bg: #fdecea; --low-text: #b42318;
+      --ok-bg: #e7f6ec; --ok-text: #18794e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14171c; --card: #1d2128; --text: #e8eaee; --muted: #98a2b3;
+        --line: #2c313a; --low-bg: #3a1d1b; --low-text: #ff8a80;
+        --ok-bg: #16301f; --ok-text: #6fd39a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    h2 { font-size: 1.1rem; margin: 28px 0 10px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .stats { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+    .stat {
+      flex: 1 1 160px; background: var(--card); border: 1px solid var(--line);
+      border-radius: 10px; padding: 14px 16px;
+    }
+    .stat strong { display: block; font-size: 1.8rem; }
+    .table-wrap {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 10px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+    tr:last-child td { border-bottom: 0; }
+    .badge { padding: 2px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+    .badge.low { background: var(--low-bg); color: var(--low-text); }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .empty { padding: 16px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>StockGuard</h1>
+  <p class="muted">Refreshes every 10 seconds. Updated {% now "H:i:s" %}.</p>
+
+  <div class="stats">
+    <div class="stat"><strong>{{ stock_levels|length }}</strong><span class="muted">Stock lines</span></div>
+    <div class="stat"><strong>{{ low_count }}</strong><span class="muted">Low right now</span></div>
+    <div class="stat"><strong>{{ alerts|length }}</strong><span class="muted">Open alerts</span></div>
+  </div>
+
+  <h2>Open alerts</h2>
+  <div class="table-wrap">
+    {% if alerts %}
+    <table>
+      <thead><tr><th>Product</th><th>Warehouse</th><th>Quantity when raised</th><th>Raised</th></tr></thead>
+      <tbody>
+      {% for alert in alerts %}
+        <tr>
+          <td>{{ alert.stock.product.sku }} &ndash; {{ alert.stock.product.name }}</td>
+          <td>{{ alert.stock.warehouse.name }}</td>
+          <td>{{ alert.quantity_at_alert }}</td>
+          <td>{{ alert.created_at|date:"d M, H:i" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No open alerts.</p>
+    {% endif %}
+  </div>
+
+  <h2>Stock levels</h2>
+  <div class="table-wrap">
+    {% if stock_levels %}
+    <table>
+      <thead><tr><th>Product</th><th>Warehouse</th><th>Quantity</th><th>Reorder level</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for item in stock_levels %}
+        <tr>
+          <td>{{ item.product.sku }} &ndash; {{ item.product.name }}</td>
+          <td>{{ item.warehouse.name }}</td>
+          <td>{{ item.quantity }}</td>
+          <td>{{ item.product.reorder_level }}</td>
+          <td>{% if item.is_low %}<span class="badge low">LOW</span>{% else %}<span class="badge ok">OK</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No stock records yet. Add some in the admin.</p>
+    {% endif %}
+  </div>
+</main>
+</body>
+</html>
