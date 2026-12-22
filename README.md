@@ -22,6 +22,7 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
 | Low-stock alerts (`check_low_stock` command) | Done |
 | Staff dashboard with auto-refresh | Done |
+| Staff dashboard with menu, pie chart and bar chart | Done |
 | API authentication | Planned (next) |
 | Deployment, demo video | Planned |
 
@@ -172,15 +173,18 @@ Alerts appear in the Django admin under **Low stock alerts** and on the dashboar
 
 ## Dashboard
 
-Staff open `/dashboard/` to see the state of the stock at a glance:
+## Dashboard
 
-- Three counters: stock lines, items that are low right now, and open alerts.
-- A table of open alerts with the quantity when each was raised.
-- A table of every stock level with a **LOW** or **OK** badge.
+Staff open `/dashboard/` (login required) to see the state of the stock at a glance.
 
-The page reloads itself every 10 seconds and follows the system's light or dark mode. It requires a staff login and redirects anonymous visitors to the admin login.
+- **Menu:** a sidebar that jumps to Overview, Charts, Alerts and All stock, shows the number of open alerts, and links to Products, Stock levels, Orders and the admin.
+- **Summary:** counters for stock lines, items that are low right now, and open alerts.
+- **Pie chart:** the share of stock lines that are healthy and the share that are low.
+- **Bar chart:** the eight stock lines closest to running out, showing quantity against the reorder level. Red bars are at or below their reorder level.
+- **Open alerts:** a table of unresolved alerts with the quantity when each was raised.
+- **All stock levels:** every product and warehouse with a LOW STOCK or HEALTHY badge.
 
-The LOW badges are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
+The page reloads every 10 seconds and follows the system's light or dark mode. Anonymous visitors are redirected to the admin login. The status badges and charts are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
 
 ## Testing and quality
 
@@ -190,7 +194,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API, the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API, the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking. The tests also check the chart data.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -227,6 +231,8 @@ stockguard/
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
 - The dashboard reloads the page every 10 seconds. It is not a live push.
 - Single-currency, single-tenant, with no payments or invoicing.
+- The bar chart shows only the eight riskiest stock lines. The table lists all of them.
+- Charts are drawn with CSS, so they have no tooltips or zoom.
 
 ## Roadmap
 

@@ -30,16 +30,38 @@ def test_dashboard_shows_low_stock_and_open_alert(staff_client, stock):
 
     assert response.status_code == 200
     assert response.context["low_count"] == 1
+    assert response.context["healthy_count"] == 0
     assert len(response.context["alerts"]) == 1
-    assert "LOW" in response.content.decode()
+    assert "LOW STOCK" in response.content.decode()
 
 
 @pytest.mark.django_db
-def test_dashboard_shows_healthy_stock_as_ok(staff_client, stock):
+def test_dashboard_shows_healthy_stock(staff_client, stock):
     StockLevel.objects.filter(pk=stock.pk).update(quantity=50)
 
     response = staff_client.get("/dashboard/")
 
     assert response.status_code == 200
     assert response.context["low_count"] == 0
-    assert "OK" in response.content.decode()
+    assert response.context["healthy_count"] == 1
+    assert "HEALTHY" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_dashboard_chart_data_puts_riskiest_items_first(staff_client, stock):
+    StockLevel.objects.filter(pk=stock.pk).update(quantity=4)
+
+    response = staff_client.get("/dashboard/")
+
+    chart_items = response.context["chart_items"]
+    assert [item.pk for item in chart_items] == [stock.pk]
+    assert response.context["chart_max"] >= 10
+
+
+@pytest.mark.django_db
+def test_dashboard_renders_with_no_stock(staff_client):
+    response = staff_client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert response.context["chart_items"] == []
+    assert response.context["chart_max"] == 1
