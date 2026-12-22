@@ -1,7 +1,7 @@
 import pytest
 from rest_framework.test import APIClient
 
-from inventory.models import StockMovement
+from inventory.models import Order, StockMovement
 
 URL = "/api/orders/"
 
@@ -16,8 +16,8 @@ def payload(stock, reference="R1", quantity=1):
 
 
 @pytest.mark.django_db
-def test_new_order_returns_201_and_reduces_stock(stock):
-    response = APIClient().post(URL, payload(stock, quantity=3), format="json")
+def test_new_order_returns_201_and_reduces_stock(api_client, stock):
+    response = api_client.post(URL, payload(stock, quantity=3), format="json")
 
     stock.refresh_from_db()
     assert response.status_code == 201
@@ -26,10 +26,9 @@ def test_new_order_returns_201_and_reduces_stock(stock):
 
 
 @pytest.mark.django_db
-def test_repeated_reference_returns_200_and_reduces_stock_once(stock):
-    client = APIClient()
-    first = client.post(URL, payload(stock, quantity=2), format="json")
-    second = client.post(URL, payload(stock, quantity=2), format="json")
+def test_repeated_reference_returns_200_and_reduces_stock_once(api_client, stock):
+    first = api_client.post(URL, payload(stock, quantity=2), format="json")
+    second = api_client.post(URL, payload(stock, quantity=2), format="json")
 
     stock.refresh_from_db()
     assert first.status_code == 201
@@ -39,8 +38,8 @@ def test_repeated_reference_returns_200_and_reduces_stock_once(stock):
 
 
 @pytest.mark.django_db
-def test_insufficient_stock_returns_409(stock):
-    response = APIClient().post(URL, payload(stock, quantity=11), format="json")
+def test_insufficient_stock_returns_409(api_client, stock):
+    response = api_client.post(URL, payload(stock, quantity=11), format="json")
 
     stock.refresh_from_db()
     assert response.status_code == 409
@@ -48,16 +47,39 @@ def test_insufficient_stock_returns_409(stock):
 
 
 @pytest.mark.django_db
-def test_unknown_stock_record_returns_404(stock):
+def test_unknown_stock_record_returns_404(api_client, stock):
     data = payload(stock)
     data["product_id"] = 99999
-    response = APIClient().post(URL, data, format="json")
+    response = api_client.post(URL, data, format="json")
 
     assert response.status_code == 404
 
 
 @pytest.mark.django_db
-def test_invalid_quantity_returns_400(stock):
-    response = APIClient().post(URL, payload(stock, quantity=0), format="json")
+def test_invalid_quantity_returns_400(api_client, stock):
+    response = api_client.post(URL, payload(stock, quantity=0), format="json")
 
     assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_request_without_token_is_rejected(stock):
+    response = APIClient().post(URL, payload(stock, quantity=3), format="json")
+
+    stock.refresh_from_db()
+    assert response.status_code == 401
+    assert stock.quantity == 10
+    assert Order.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_request_with_wrong_token_is_rejected(stock):
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION="Token not-a-real-token")
+
+    response = client.post(URL, payload(stock, quantity=3), format="json")
+
+    stock.refresh_from_db()
+    assert response.status_code == 401
+    assert stock.quantity == 10
+    assert Order.objects.count() == 0
