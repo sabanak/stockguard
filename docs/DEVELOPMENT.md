@@ -164,6 +164,19 @@ Adjust the paths to your machine.
 
 The page is served by `inventory/dashboard.py` and the template `inventory/templates/inventory/dashboard.html`, at `/dashboard/`. It needs a staff login, so sign in at `/admin` first.
 
+The view sends these values to the template:
+
+| Name | Meaning |
+|---|---|
+| `stock_levels` | Every stock level, each with an `is_low` flag |
+| `alerts` | Open (unresolved) low-stock alerts |
+| `low_count` | Number of stock lines at or below their reorder level |
+| `healthy_count` | Number of stock lines above their reorder level |
+| `chart_items` | The eight stock lines with the smallest margin above their reorder level |
+| `chart_max` | The largest quantity or reorder level among the chart items, used to scale the bars |
+
+The charts use only CSS, so there is no JavaScript library to maintain. The pie chart is a conic gradient, and the bar widths are calculated in the template with `widthratio`.
+
 ## Verifying that everything works
 
 Run this after any significant change, and before a demo.
@@ -195,6 +208,10 @@ Start the server with `python manage.py runserver`, then:
 9. **Recovery:** raise the quantity in the admin and run `check_low_stock`. It reports `resolved 1` and the alert disappears from the dashboard.
 10. **Access:** open `/dashboard/` in a private window while signed out. It redirects to the admin login.
 11. **CI:** the latest run on `main` in the **Actions** tab has a green tick.
+12. **Menu:** click Overview, Charts, Alerts and All stock in the sidebar. The page scrolls to each section.
+13. **Pie chart:** lower a stock level to its reorder level. A red slice appears, and the legend counts update.
+14. **Bar chart:** the lowest item appears first, its bar is red, and the line marks the reorder level.
+15. **Layout:** narrow the browser window. The sidebar shrinks to icons and the charts stack.
 
 ## Secrets
 
@@ -236,6 +253,13 @@ The target folder is not writable for your user. Clone into a folder you own, fo
 ### `Rename from '.git/....lock' to '.git/...' failed`
 
 Another program has a Git file open. Usually VS Code's background Git, antivirus scanning, or a sync tool.
+### Charts are empty or the pie is all one colour
+
+The charts need at least one stock line. With none, the dashboard shows "nothing to chart". If the pie is entirely green, no stock line is at or below its reorder level.
+
+### Dashboard test fails on `HEALTHY` or `LOW STOCK`
+
+The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
 
 1. Answer `n` at the prompt.
 2. Close VS Code and other terminals.
@@ -317,3 +341,4 @@ Move-Item .vscode\settings.json $env:TEMP\vscode-settings-backup.json
 - [ ] No secrets, `.env`, `.venv` or `db.sqlite3` in **Files changed**
 - [ ] README status table and project structure updated
 - [ ] CI is green before merging
+- [ ] Dashboard opened in the browser (light and dark mode) after any template change.
