@@ -23,7 +23,7 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | Low-stock alerts (`check_low_stock` command) | Done |
 | Staff dashboard with auto-refresh | Done |
 | Staff dashboard with menu, pie chart and bar chart | Done |
-| API authentication | Planned (next) |
+| API authentication | (Done) |
 | Deployment, demo video | Planned |
 
 ## Tech stack
@@ -123,6 +123,11 @@ Open `http://127.0.0.1:8000/admin` and add a warehouse, a product and a stock le
 ## API
 
 ### `POST /api/orders/`
+Every request needs a token in the `Authorization` header:
+
+    Authorization: Token <your-token>
+
+Create a user and a token for each client in the admin (**Tokens**) or with `python manage.py drf_create_token <username>`. Requests without a valid token get `401 Unauthorized`.
 
 Places an order and reduces stock.
 
@@ -144,13 +149,14 @@ Request:
 | `409 Conflict` | Not enough stock |
 | `404 Not Found` | No stock record for that product and warehouse |
 | `400 Bad Request` | Invalid input, for example a quantity of 0 |
+| '401 Unauthorized' | Missing or invalid token |
 
 A repeated `reference` returns the original order, even if the second request had different details.
 
 Example:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Body '{"reference":"ORD-1001","product_id":1,"warehouse_id":1,"quantity":2}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Headers @{Authorization="Token YOUR_TOKEN"} -Body '{"reference":"AUTH-1","product_id":1,"warehouse_id":1,"quantity":1}'
 ```
 
 ## Low-stock alerts
@@ -227,7 +233,7 @@ stockguard/
 
 ## Known limitations
 
-- The order API has no authentication yet, so it must not be exposed publicly.
+- Tokens do not expire. Use HTTPS in production, and revoke a token by deleting it in the admin
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
 - The dashboard reloads the page every 10 seconds. It is not a live push.
 - Single-currency, single-tenant, with no payments or invoicing.
@@ -237,8 +243,7 @@ stockguard/
 ## Roadmap
 
 1. API authentication
-2. Deployment
-3. Architecture diagram, screenshots and a short demo video
+2. Architecture diagram, screenshots and a short demo video
 
 Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
 
