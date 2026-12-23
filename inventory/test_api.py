@@ -83,3 +83,16 @@ def test_request_with_wrong_token_is_rejected(stock):
     assert response.status_code == 401
     assert stock.quantity == 10
     assert Order.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_session_login_alone_does_not_authenticate(stock, django_user_model):
+    user = django_user_model.objects.create_user(
+        username="staff", password="not-a-real-password", is_staff=True
+    )
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(URL, payload(stock), format="json")
+
+    assert response.status_code == 401
