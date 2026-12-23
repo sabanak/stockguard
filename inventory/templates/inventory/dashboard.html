@@ -1,401 +1,206 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="10">
-  <title>StockGuard · Inventory overview</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f4f6fa; --surface: #ffffff; --surface-soft: #f8f9fc;
-      --text: #172033; --muted: #738096; --line: #e8ecf3;
-      --brand: #5146e5; --brand-soft: #efefff;
-      --danger: #d9485f; --danger-soft: #fff0f1;
-      --success: #16865b; --success-soft: #eaf8f1;
-      --shadow: 0 10px 30px rgba(22, 34, 57, .045); --radius: 18px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #10141c; --surface: #181e29; --surface-soft: #1d2532;
-        --text: #edf1f8; --muted: #9ba8bb; --line: #2a3443;
-        --brand: #928cff; --brand-soft: #292747;
-        --danger: #ff8492; --danger-soft: #39232b;
-        --success: #6bd5a5; --success-soft: #1e382f;
-        --shadow: 0 10px 30px rgba(0, 0, 0, .16);
-      }
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    a { color: inherit; text-decoration: none; }
-    :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .app-shell { min-height: 100vh; }
-    .sidebar {
-      position: fixed; inset: 0 auto 0 0; width: 244px; padding: 28px 18px;
-      background: var(--surface); border-right: 1px solid var(--line);
-      display: flex; flex-direction: column; z-index: 5; overflow-y: auto;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 34px; }
-    .brand-mark {
-      width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px;
-      color: white; font-weight: 800; font-size: 19px;
-      background: linear-gradient(145deg, #766dff, #4d43d7); box-shadow: 0 7px 16px rgba(81, 70, 229, .24);
-    }
-    .brand-name { font-size: 17px; font-weight: 760; letter-spacing: -.5px; }
-    .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
-    .nav-label { padding: 16px 12px 10px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
-    .nav-label:first-of-type { padding-top: 0; }
-    .nav-link {
-      display: flex; align-items: center; gap: 12px; padding: 11px 12px; margin: 3px 0;
-      border-radius: 11px; color: var(--muted); font-size: 13px; font-weight: 620;
-    }
-    .nav-link:hover { background: var(--surface-soft); color: var(--text); }
-    .nav-link.active { color: var(--brand); background: var(--brand-soft); }
-    .nav-icon { width: 20px; text-align: center; font-size: 16px; }
-    .nav-badge { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 10px; font-weight: 750; }
-    .sidebar-bottom { margin-top: auto; padding: 16px 12px 4px; border-top: 1px solid var(--line); }
-    .sidebar-note { color: var(--muted); font-size: 11px; line-height: 1.6; }
-    .main { margin-left: 244px; padding: 30px 38px 48px; max-width: 1600px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 32px; }
-    .eyebrow { color: var(--brand); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
-    h1 { margin: 7px 0 6px; font-size: clamp(25px, 3vw, 32px); line-height: 1.15; letter-spacing: -1.1px; }
-    .subheading { margin: 0; color: var(--muted); font-size: 13px; }
-    .top-actions { display: flex; align-items: center; gap: 12px; }
-    .refresh-pill {
-      display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line);
-      border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600;
-    }
-    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #20b77a; box-shadow: 0 0 0 4px rgba(32,183,122,.12); }
-    .avatar { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 800; }
-    .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 28px 0 14px; }
-    .section-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.3px; }
-    .section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
-    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .stat-card {
-      position: relative; overflow: hidden; padding: 20px 21px; min-height: 132px; background: var(--surface);
-      border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-    }
-    .stat-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; font-weight: 620; }
-    .stat-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--surface-soft); font-size: 16px; }
-    .stat-value { display: block; margin-top: 13px; font-size: 30px; line-height: 1; font-weight: 780; letter-spacing: -1px; }
-    .stat-foot { margin-top: 8px; color: var(--muted); font-size: 11px; }
-    .stat-card.alert .stat-icon { background: var(--danger-soft); }
-    .stat-card.alert .stat-value { color: var(--danger); }
-    .stat-card.good .stat-icon { background: var(--success-soft); }
-    .content-card { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
-    .card-title { margin: 0; font-size: 13px; font-weight: 730; }
-    .card-description { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
-    .count-chip { padding: 5px 9px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 10px; font-weight: 750; }
-    .count-chip.neutral { background: var(--surface-soft); color: var(--muted); }
-    .table-scroll { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; min-width: 620px; }
-    th { padding: 12px 20px; background: var(--surface-soft); color: var(--muted); text-align: left; font-size: 9px; font-weight: 760; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
-    td { padding: 14px 20px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
-    tbody tr:hover { background: var(--surface-soft); }
-    .product-name { font-weight: 680; color: var(--text); }
-    .product-sku { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
-    .quantity { font-weight: 760; font-variant-numeric: tabular-nums; }
-    .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; font-size: 9px; font-weight: 800; letter-spacing: .04em; }
-    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-    .status.low { color: var(--danger); background: var(--danger-soft); }
-    .status.ok { color: var(--success); background: var(--success-soft); }
-    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 34px 20px; text-align: center; }
-    .empty-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 10px; border-radius: 14px; background: var(--success-soft); color: var(--success); font-size: 19px; }
-    .empty-title { font-size: 12px; font-weight: 700; }
-    .empty-copy { max-width: 340px; margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
-    .stock-section { margin-top: 28px; scroll-margin-top: 16px; }
-    .footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 22px; color: var(--muted); font-size: 10px; }
+{% extends base_template %}
 
-    /* Charts */
-    .chart-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; }
-    .chart-body { padding: 22px 20px; }
-    .pie-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-    .pie { flex: none; width: 150px; height: 150px; border-radius: 50%; background: conic-gradient(var(--danger) 0 var(--low-pct), var(--success) 0); }
-    .legend { display: grid; gap: 10px; font-size: 12px; }
-    .legend-item { display: flex; align-items: center; gap: 8px; }
-    .legend strong { font-variant-numeric: tabular-nums; }
-    .swatch { width: 10px; height: 10px; border-radius: 3px; }
-    .swatch.low { background: var(--danger); }
-    .swatch.ok { background: var(--success); }
-    .bars { display: grid; gap: 14px; }
-    .bar-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) 3fr 38px; align-items: center; gap: 12px; font-size: 12px; }
-    .bar-track { position: relative; height: 10px; border-radius: 999px; background: var(--surface-soft); }
-    .bar-fill { position: absolute; inset: 0 auto 0 0; min-width: 3px; max-width: 100%; border-radius: 999px; background: var(--success); }
-    .bar-fill.low { background: var(--danger); }
-    .bar-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .55; }
-    .bar-value { text-align: right; }
-    .chart-note { margin: 18px 0 0; color: var(--muted); font-size: 11px; }
-
-    @media (max-width: 900px) {
-      .sidebar { width: 74px; padding: 22px 10px; align-items: center; }
-      .brand { padding: 0 0 32px; }
-      .brand-copy, .nav-label, .nav-text, .nav-badge, .sidebar-bottom { display: none; }
-      .nav-link { justify-content: center; width: 48px; padding: 12px 0; }
-      .main { margin-left: 74px; padding: 26px 22px 40px; }
-      .chart-grid { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 620px) {
-      .main { padding: 22px 14px 32px; }
-      .topbar { align-items: flex-start; margin-bottom: 24px; }
-      .top-actions { gap: 8px; }
-      .refresh-pill { padding: 8px; font-size: 0; }
-      .refresh-pill .live-dot { margin-right: 2px; }
-      .stats { grid-template-columns: 1fr; gap: 10px; }
-      .stat-card { min-height: 108px; padding: 16px 18px; }
-      .stat-value { margin-top: 8px; font-size: 26px; }
-      .section-heading { margin-top: 23px; }
-      .card-header { padding: 15px 16px; }
-      th, td { padding-left: 15px; padding-right: 15px; }
-      .bar-row { grid-template-columns: 1fr 38px; }
-      .bar-row .bar-track { grid-column: 1 / -1; grid-row: 2; }
-      .footer { flex-direction: column; }
-    }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  </style>
-</head>
-<body>
-<div class="app-shell">
-  <aside class="sidebar" aria-label="Main navigation">
-    <div class="brand">
-      <div class="brand-mark">S</div>
-      <div class="brand-copy">
-        <div class="brand-name">StockGuard</div>
-        <div class="brand-caption">Inventory control</div>
-      </div>
+{% block content %}
+<div data-refresh="10">
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">Inventory workspace</div>
+      <h1>Good overview.</h1>
+      <p class="subheading">Here’s what’s happening across your stock today.</p>
     </div>
-
-    <div class="nav-label">On this page</div>
-    <a class="nav-link active" href="#overview"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></a>
-    <a class="nav-link" href="#charts"><span class="nav-icon">◔</span><span class="nav-text">Charts</span></a>
-    <a class="nav-link" href="#alerts"><span class="nav-icon">♧</span><span class="nav-text">Alerts</span>{% if alerts %}<span class="nav-badge">{{ alerts|length }}</span>{% endif %}</a>
-    <a class="nav-link" href="#stock"><span class="nav-icon">▤</span><span class="nav-text">All stock</span></a>
-
-    <div class="nav-label">Manage</div>
-    <a class="nav-link" href="/admin/inventory/product/"><span class="nav-icon">◇</span><span class="nav-text">Products</span></a>
-    <a class="nav-link" href="/admin/inventory/stocklevel/"><span class="nav-icon">▤</span><span class="nav-text">Stock levels</span></a>
-    <a class="nav-link" href="/admin/inventory/order/"><span class="nav-icon">↗</span><span class="nav-text">Orders</span></a>
-    <a class="nav-link" href="/admin/"><span class="nav-icon">⚙</span><span class="nav-text">Admin</span></a>
-
-    <div class="sidebar-bottom">
-      <div class="sidebar-note">A clearer view of your inventory, so you can act before stock runs out.</div>
+    <div class="refresh-pill" title="This page updates itself every 10 seconds">
+      <span class="live-dot"></span> Live · 10 sec
     </div>
-  </aside>
+  </header>
 
-  <main class="main">
-    <header class="topbar">
+  <section id="overview" aria-label="Inventory summary">
+    <div class="section-heading">
       <div>
-        <div class="eyebrow">Inventory workspace</div>
-        <h1>Good overview.</h1>
-        <p class="subheading">Here’s what’s happening across your stock today.</p>
+        <h2>At a glance</h2>
+        <p>Your inventory health, updated {% now "H:i:s" %}.</p>
       </div>
-      <div class="top-actions">
-        <div class="refresh-pill" title="Dashboard refreshes every 10 seconds">
-          <span class="live-dot"></span> Auto-refresh · 10 sec
-        </div>
-        <div class="avatar" aria-label="StockGuard">SG</div>
-      </div>
-    </header>
+    </div>
+    <div class="stats">
+      <article class="stat-card">
+        <div class="stat-top"><span>Stock lines</span><span class="stat-icon">▤</span></div>
+        <strong class="stat-value">{{ stock_levels|length }}</strong>
+        <div class="stat-foot">Product and warehouse records</div>
+      </article>
+      <article class="stat-card alert">
+        <div class="stat-top"><span>Low stock right now</span><span class="stat-icon">!</span></div>
+        <strong class="stat-value">{{ low_count }}</strong>
+        <div class="stat-foot">Items at or below reorder level</div>
+      </article>
+      <article class="stat-card good">
+        <div class="stat-top"><span>Open alerts</span><span class="stat-icon">⌁</span></div>
+        <strong class="stat-value">{{ alerts|length }}</strong>
+        <div class="stat-foot">Alerts awaiting stock recovery</div>
+      </article>
+    </div>
+  </section>
 
-    <section id="overview" aria-label="Inventory summary">
-      <div class="section-heading">
-        <div>
-          <h2>At a glance</h2>
-          <p>Your inventory health, updated {% now "H:i:s" %}.</p>
+  <section class="stock-section" id="charts" aria-labelledby="charts-heading">
+    <div class="section-heading">
+      <div>
+        <h2 id="charts-heading">Charts</h2>
+        <p>How healthy your stock is, and which items are closest to running out.</p>
+      </div>
+    </div>
+    {% with total=stock_levels|length %}
+    <div class="chart-grid">
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Stock health</h3>
+            <p class="card-description">Share of stock lines above their reorder level.</p>
+          </div>
         </div>
+        {% if total %}
+        <div class="chart-body pie-wrap">
+          <div class="pie" style="--low-pct: {% widthratio low_count total 100 %}%" role="img" aria-label="{{ healthy_count }} healthy and {{ low_count }} low out of {{ total }} stock lines"></div>
+          <div class="legend">
+            <div class="legend-item"><span class="swatch ok"></span>Healthy <strong>{{ healthy_count }}</strong></div>
+            <div class="legend-item"><span class="swatch low"></span>Low stock <strong>{{ low_count }}</strong></div>
+          </div>
+        </div>
+        {% else %}
+        <div class="empty-state"><p class="empty-copy">No stock lines yet, so there is nothing to chart.</p></div>
+        {% endif %}
       </div>
-      <div class="stats">
-        <article class="stat-card">
-          <div class="stat-top"><span>Stock lines</span><span class="stat-icon">▤</span></div>
-          <strong class="stat-value">{{ stock_levels|length }}</strong>
-          <div class="stat-foot">Product and warehouse records</div>
-        </article>
-        <article class="stat-card alert">
-          <div class="stat-top"><span>Low stock right now</span><span class="stat-icon">!</span></div>
-          <strong class="stat-value">{{ low_count }}</strong>
-          <div class="stat-foot">Items at or below reorder level</div>
-        </article>
-        <article class="stat-card good">
-          <div class="stat-top"><span>Open alerts</span><span class="stat-icon">⌁</span></div>
-          <strong class="stat-value">{{ alerts|length }}</strong>
-          <div class="stat-foot">Alerts awaiting stock recovery</div>
-        </article>
-      </div>
-    </section>
 
-    <section class="stock-section" id="charts" aria-labelledby="charts-heading">
-      <div class="section-heading">
-        <div>
-          <h2 id="charts-heading">Charts</h2>
-          <p>How healthy your stock is, and which items are closest to running out.</p>
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Closest to running out</h3>
+            <p class="card-description">Quantity compared with the reorder level. The line marks the reorder level.</p>
+          </div>
+          <span class="count-chip neutral">Lowest {{ chart_items|length }}</span>
         </div>
-      </div>
-      {% with total=stock_levels|length %}
-      <div class="chart-grid">
-        <div class="content-card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Stock health</h3>
-              <p class="card-description">Share of stock lines above their reorder level.</p>
-            </div>
-          </div>
-          {% if total %}
-          <div class="chart-body pie-wrap">
-            <div class="pie" style="--low-pct: {% widthratio low_count total 100 %}%" role="img" aria-label="{{ healthy_count }} healthy and {{ low_count }} low out of {{ total }} stock lines"></div>
-            <div class="legend">
-              <div class="legend-item"><span class="swatch ok"></span>Healthy <strong>{{ healthy_count }}</strong></div>
-              <div class="legend-item"><span class="swatch low"></span>Low stock <strong>{{ low_count }}</strong></div>
-            </div>
-          </div>
-          {% else %}
-          <div class="empty-state"><p class="empty-copy">No stock lines yet, so there is nothing to chart.</p></div>
-          {% endif %}
-        </div>
-
-        <div class="content-card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Closest to running out</h3>
-              <p class="card-description">Quantity compared with the reorder level. The line marks the reorder level.</p>
-            </div>
-            <span class="count-chip neutral">Lowest {{ chart_items|length }}</span>
-          </div>
-          {% if chart_items %}
-          <div class="chart-body">
-            <div class="bars">
-              {% for item in chart_items %}
-              <div class="bar-row">
-                <div>
-                  <span class="product-name">{{ item.product.name }}</span>
-                  <span class="product-sku">{{ item.warehouse.name }}</span>
-                </div>
-                <div class="bar-track" role="img" aria-label="{{ item.quantity }} in stock, reorder level {{ item.product.reorder_level }}">
-                  <span class="bar-fill{% if item.is_low %} low{% endif %}" style="width: {% widthratio item.quantity chart_max 100 %}%"></span>
-                  <span class="bar-mark" style="left: {% widthratio item.product.reorder_level chart_max 100 %}%"></span>
-                </div>
-                <span class="bar-value quantity">{{ item.quantity }}</span>
+        {% if chart_items %}
+        <div class="chart-body">
+          <div class="bars">
+            {% for item in chart_items %}
+            <div class="bar-row">
+              <div>
+                <span class="product-name">{{ item.product.name }}</span>
+                <span class="product-sku">{{ item.warehouse.name }}</span>
               </div>
-              {% endfor %}
+              <div class="bar-track" role="img" aria-label="{{ item.quantity }} in stock, reorder level {{ item.product.reorder_level }}">
+                <span class="bar-fill{% if item.is_low %} low{% endif %}" style="width: {% widthratio item.quantity chart_max 100 %}%"></span>
+                <span class="bar-mark" style="left: {% widthratio item.product.reorder_level chart_max 100 %}%"></span>
+              </div>
+              <span class="bar-value quantity">{{ item.quantity }}</span>
             </div>
-            <p class="chart-note">Red bars are at or below their reorder level.</p>
+            {% endfor %}
           </div>
-          {% else %}
-          <div class="empty-state"><p class="empty-copy">No stock lines yet, so there is nothing to chart.</p></div>
-          {% endif %}
-        </div>
-      </div>
-      {% endwith %}
-    </section>
-
-    <section class="stock-section" id="alerts" aria-labelledby="alerts-heading">
-      <div class="section-heading">
-        <div>
-          <h2 id="alerts-heading">Needs your attention</h2>
-          <p>Products that have reached their reorder threshold.</p>
-        </div>
-      </div>
-      <div class="content-card">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">Open stock alerts</h3>
-            <p class="card-description">Review these items before they run out.</p>
-          </div>
-          <span class="count-chip">{{ alerts|length }} open</span>
-        </div>
-        {% if alerts %}
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Product</th><th>Warehouse</th><th>Qty when flagged</th><th>Alert raised</th></tr>
-            </thead>
-            <tbody>
-              {% for alert in alerts %}
-              <tr>
-                <td>
-                  <span class="product-name">{{ alert.stock.product.name }}</span>
-                  <span class="product-sku">{{ alert.stock.product.sku }}</span>
-                </td>
-                <td>{{ alert.stock.warehouse.name }}</td>
-                <td><span class="quantity">{{ alert.quantity_at_alert }}</span></td>
-                <td>{{ alert.created_at|date:"d M, H:i" }}</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+          <p class="chart-note">Red bars are at or below their reorder level.</p>
         </div>
         {% else %}
-        <div class="empty-state">
-          <div class="empty-icon">✓</div>
-          <div class="empty-title">You're all caught up</div>
-          <p class="empty-copy">There are no open stock alerts right now. We'll surface items here when they reach their reorder level.</p>
-        </div>
+        <div class="empty-state"><p class="empty-copy">No stock lines yet, so there is nothing to chart.</p></div>
         {% endif %}
       </div>
-    </section>
+    </div>
+    {% endwith %}
+  </section>
 
-    <section class="stock-section" id="stock" aria-labelledby="stock-heading">
-      <div class="section-heading">
+  <section class="stock-section" id="alerts" aria-labelledby="alerts-heading">
+    <div class="section-heading">
+      <div>
+        <h2 id="alerts-heading">Needs your attention</h2>
+        <p>Products that have reached their reorder threshold.</p>
+      </div>
+    </div>
+    <div class="content-card">
+      <div class="card-header">
         <div>
-          <h2 id="stock-heading">Inventory overview</h2>
-          <p>Monitor quantities and reorder thresholds by warehouse.</p>
+          <h3 class="card-title">Open stock alerts</h3>
+          <p class="card-description">Review these items before they run out.</p>
         </div>
+        <span class="count-chip">{{ alerts|length }} open</span>
       </div>
-      <div class="content-card">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">All stock levels</h3>
-            <p class="card-description">A live view of every tracked product location.</p>
-          </div>
-          <span class="count-chip neutral">{{ stock_levels|length }} records</span>
-        </div>
-        {% if stock_levels %}
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Product</th><th>Warehouse</th><th>Available qty</th><th>Reorder level</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {% for item in stock_levels %}
-              <tr>
-                <td>
-                  <span class="product-name">{{ item.product.name }}</span>
-                  <span class="product-sku">{{ item.product.sku }}</span>
-                </td>
-                <td>{{ item.warehouse.name }}</td>
-                <td><span class="quantity">{{ item.quantity }}</span></td>
-                <td>{{ item.product.reorder_level }}</td>
-                <td>
-                  {% if item.is_low %}
-                    <span class="status low">LOW STOCK</span>
-                  {% else %}
-                    <span class="status ok">HEALTHY</span>
-                  {% endif %}
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% else %}
-        <div class="empty-state">
-          <div class="empty-icon">＋</div>
-          <div class="empty-title">No inventory records yet</div>
-          <p class="empty-copy">Add products, warehouses, and stock levels in the admin area to start monitoring your inventory.</p>
-        </div>
-        {% endif %}
+      {% if alerts %}
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Warehouse</th><th>Qty when flagged</th><th>Alert raised</th></tr>
+          </thead>
+          <tbody>
+            {% for alert in alerts %}
+            <tr>
+              <td>
+                <span class="product-name">{{ alert.stock.product.name }}</span>
+                <span class="product-sku">{{ alert.stock.product.sku }}</span>
+              </td>
+              <td>{{ alert.stock.warehouse.name }}</td>
+              <td><span class="quantity">{{ alert.quantity_at_alert }}</span></td>
+              <td>{{ alert.created_at|date:"d M, H:i" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-    </section>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">✓</div>
+        <div class="empty-title">You're all caught up</div>
+        <p class="empty-copy">There are no open stock alerts right now. We'll surface items here when they reach their reorder level.</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
 
-    <footer class="footer">
-      <span>StockGuard · Inventory control</span>
-      <span>Last refreshed {% now "d M Y, H:i:s" %} · Automatically refreshes every 10 seconds</span>
-    </footer>
-  </main>
+  <section class="stock-section" id="stock" aria-labelledby="stock-heading">
+    <div class="section-heading">
+      <div>
+        <h2 id="stock-heading">Inventory overview</h2>
+        <p>Monitor quantities and reorder thresholds by warehouse.</p>
+      </div>
+    </div>
+    <div class="content-card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">All stock levels</h3>
+          <p class="card-description">A live view of every tracked product location.</p>
+        </div>
+        <span class="count-chip neutral">{{ stock_levels|length }} records</span>
+      </div>
+      {% if stock_levels %}
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Warehouse</th><th>Available qty</th><th>Reorder level</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {% for item in stock_levels %}
+            <tr>
+              <td>
+                <span class="product-name">{{ item.product.name }}</span>
+                <span class="product-sku">{{ item.product.sku }}</span>
+              </td>
+              <td>{{ item.warehouse.name }}</td>
+              <td><span class="quantity">{{ item.quantity }}</span></td>
+              <td>{{ item.product.reorder_level }}</td>
+              <td>
+                {% if item.is_low %}<span class="status low">LOW STOCK</span>{% else %}<span class="status ok">HEALTHY</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">＋</div>
+        <div class="empty-title">No inventory records yet</div>
+        <p class="empty-copy">Add products, warehouses, and stock levels to start monitoring your inventory.</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>StockGuard · Inventory control</span>
+    <span>Last refreshed {% now "d M Y, H:i:s" %}</span>
+  </footer>
 </div>
-</body>
-</html>
+{% endblock %}

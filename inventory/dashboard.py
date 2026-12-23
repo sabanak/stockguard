@@ -1,7 +1,7 @@
 from django.contrib.admin.views.decorators import staff_member_required
-from django.shortcuts import render
 
 from .models import LowStockAlert, StockLevel
+from .pages import render_page
 
 CHART_ROWS = 8
 
@@ -43,4 +43,6 @@ def dashboard(request):
         "chart_items": chart_items,
         "chart_max": chart_max,
     }
-    return render(request, "inventory/dashboard.html", context)
+    return render_page(
+        request, "inventory/dashboard.html", context, "Dashboard - StockGuard"
+    )
