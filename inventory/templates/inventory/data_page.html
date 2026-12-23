@@ -1,0 +1,48 @@
+{% extends base_template %}
+
+{% block content %}
+<div data-refresh="30">
+  <div class="eyebrow">Records</div>
+  <h1>{{ heading }}</h1>
+  <p class="subheading">{{ subheading }}</p>
+
+  <div class="content-card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">{{ card_title }}</h2>
+        <p class="card-description">{{ rows|length }} record{{ rows|length|pluralize }}</p>
+      </div>
+      <a class="btn-link" href="{{ admin_url }}">Open in admin</a>
+    </div>
+    {% if rows %}
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            {% for cell in row %}
+            <td>
+              {% if cell.badge %}
+                <span class="status {{ cell.badge }}">{{ cell.text }}</span>
+              {% elif cell.sub %}
+                <span class="product-name">{{ cell.text }}</span>
+                <span class="product-sku">{{ cell.sub }}</span>
+              {% else %}
+                {{ cell.text }}
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><p class="empty-copy">{{ empty }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
