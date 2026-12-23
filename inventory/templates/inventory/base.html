@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}StockGuard{% endblock %}</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6fa; --surface: #ffffff; --surface-soft: #f8f9fc;
+      --text: #172033; --muted: #738096; --line: #e8ecf3;
+      --brand: #5146e5; --brand-soft: #efefff;
+      --danger: #d9485f; --danger-soft: #fff0f1;
+      --success: #16865b; --success-soft: #eaf8f1;
+      --shadow: 0 10px 30px rgba(22, 34, 57, .045); --radius: 18px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #10141c; --surface: #181e29; --surface-soft: #1d2532;
+        --text: #edf1f8; --muted: #9ba8bb; --line: #2a3443;
+        --brand: #928cff; --brand-soft: #292747;
+        --danger: #ff8492; --danger-soft: #39232b;
+        --success: #6bd5a5; --success-soft: #1e382f;
+        --shadow: 0 10px 30px rgba(0, 0, 0, .16);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .sidebar {
+      position: fixed; inset: 0 auto 0 0; width: 244px; padding: 28px 18px; background: var(--surface);
+      border-right: 1px solid var(--line); display: flex; flex-direction: column; z-index: 5; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 34px; }
+    .brand-mark {
+      width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: white;
+      font-weight: 800; font-size: 19px; background: linear-gradient(145deg, #766dff, #4d43d7);
+      box-shadow: 0 7px 16px rgba(81, 70, 229, .24);
+    }
+    .brand-name { font-size: 17px; font-weight: 760; letter-spacing: -.5px; }
+    .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+    .nav-label { padding: 16px 12px 10px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+    .nav-label:first-of-type { padding-top: 0; }
+    .nav-link { display: flex; align-items: center; gap: 12px; padding: 11px 12px; margin: 3px 0; border-radius: 11px; color: var(--muted); font-size: 13px; font-weight: 620; }
+    .nav-link:hover { background: var(--surface-soft); color: var(--text); }
+    .nav-link.active { color: var(--brand); background: var(--brand-soft); }
+    .nav-icon { width: 20px; text-align: center; font-size: 16px; }
+    .sidebar-bottom { margin-top: auto; padding: 16px 12px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .main { margin-left: 244px; padding: 30px 38px 48px; max-width: 1100px; }
+    .eyebrow { color: var(--brand); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 7px 0 6px; font-size: clamp(25px, 3vw, 32px); line-height: 1.15; letter-spacing: -1.1px; }
+    .subheading { margin: 0 0 28px; color: var(--muted); font-size: 13px; }
+    .content-card { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .card-header { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+    .card-title { margin: 0; font-size: 13px; font-weight: 730; }
+    .card-description { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .card-body { padding: 20px; }
+    .product-name { font-weight: 680; }
+    .product-sku { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    @media (max-width: 900px) {
+      .sidebar { width: 74px; padding: 22px 10px; align-items: center; }
+      .brand { padding: 0 0 32px; }
+      .brand-copy, .nav-label, .nav-text, .sidebar-bottom { display: none; }
+      .nav-link { justify-content: center; width: 48px; padding: 12px 0; }
+      .main { margin-left: 74px; padding: 26px 22px 40px; }
+    }
+    @media (max-width: 620px) { .main { padding: 22px 14px 32px; } }
+    {% block extra_css %}{% endblock %}
+  </style>
+</head>
+<body>
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <div class="brand-mark">S</div>
+      <div class="brand-copy">
+        <div class="brand-name">StockGuard</div>
+        <div class="brand-caption">Inventory control</div>
+      </div>
+    </div>
+
+    <div class="nav-label">Dashboard</div>
+    <a class="nav-link" href="{% url 'dashboard' %}"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></a>
+    <a class="nav-link" href="{% url 'dashboard' %}#charts"><span class="nav-icon">◔</span><span class="nav-text">Charts</span></a>
+    <a class="nav-link" href="{% url 'dashboard' %}#alerts"><span class="nav-icon">♧</span><span class="nav-text">Alerts</span></a>
+
+    <div class="nav-label">Work</div>
+    <a class="nav-link {% if request.resolver_match.url_name == 'order-new' %}active{% endif %}" href="{% url 'order-new' %}"><span class="nav-icon">＋</span><span class="nav-text">New order</span></a>
+
+    <div class="nav-label">Manage</div>
+    <a class="nav-link" href="/admin/inventory/product/"><span class="nav-icon">◇</span><span class="nav-text">Products</span></a>
+    <a class="nav-link" href="/admin/inventory/stocklevel/"><span class="nav-icon">▤</span><span class="nav-text">Stock levels</span></a>
+    <a class="nav-link" href="/admin/inventory/order/"><span class="nav-icon">↗</span><span class="nav-text">Orders</span></a>
+    <a class="nav-link" href="/admin/"><span class="nav-icon">⚙</span><span class="nav-text">Admin</span></a>
+
+    <div class="sidebar-bottom">A clearer view of your inventory, so you can act before stock runs out.</div>
+  </aside>
+
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

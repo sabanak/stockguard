@@ -1,0 +1,39 @@
+{% if result %}
+  <div class="notice {% if result.ok %}ok{% else %}err{% endif %}" role="status" data-result tabindex="-1">{{ result.message }}</div>
+{% endif %}
+
+<form method="post" action="{% url 'order-new' %}" class="order-form" novalidate>
+  {% csrf_token %}
+  {{ form.reference }}
+
+  <div class="field">
+    <label for="{{ form.stock.id_for_label }}">{{ form.stock.label }}</label>
+    {{ form.stock }}
+    {% for error in form.stock.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field">
+    <label for="{{ form.quantity.id_for_label }}">Quantity</label>
+    {{ form.quantity }}
+    {% for error in form.quantity.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <button class="btn-primary" type="submit">Place order</button>
+</form>
+
+<h3 class="card-title" style="margin-top: 28px;">Recent orders</h3>
+{% if recent_orders %}
+  <ul class="recent">
+    {% for order in recent_orders %}
+    <li>
+      <span>
+        <span class="product-name">{{ order.product.name }}</span>
+        <span class="product-sku">{{ order.reference }} in {{ order.warehouse.name }}, {{ order.created_at|timesince }} ago</span>
+      </span>
+      <span class="qty">x {{ order.quantity }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="empty-copy">No orders yet.</p>
+{% endif %}
