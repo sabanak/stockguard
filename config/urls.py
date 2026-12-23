@@ -19,6 +19,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from inventory.dashboard import dashboard
+from inventory.lists import orders, products, stock_levels
 from inventory.orders_ui import order_new
 
 urlpatterns = [
@@ -26,4 +27,7 @@ urlpatterns = [
     path("api/", include("inventory.urls")),
     path("dashboard/", dashboard, name="dashboard"),
     path("orders/new/", order_new, name="order-new"),
+    path("products/", products, name="products"),
+    path("stock/", stock_levels, name="stock"),
+    path("orders/", orders, name="orders"),
 ]
