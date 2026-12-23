@@ -116,6 +116,7 @@ python manage.py makemigrations        # create migrations after model changes
 python manage.py migrate               # apply migrations
 python manage.py createsuperuser       # create an admin user
 python manage.py check_low_stock       # open and resolve low-stock alerts
+python manage.py drf_create_token NAME # create an API token for a user
 python manage.py check                 # Django system check
 python manage.py makemigrations --check --dry-run   # fail if a migration is missing
 pytest -v                              # tests, verbose
@@ -170,12 +171,24 @@ The view sends these values to the template:
 |---|---|
 | `stock_levels` | Every stock level, each with an `is_low` flag |
 | `alerts` | Open (unresolved) low-stock alerts |
-| `low_count` | Number of stock lines at or below their reorder level |
-| `healthy_count` | Number of stock lines above their reorder level |
+| `low_count` | Stock lines at or below their reorder level |
+| `healthy_count` | Stock lines above their reorder level |
 | `chart_items` | The eight stock lines with the smallest margin above their reorder level |
 | `chart_max` | The largest quantity or reorder level among the chart items, used to scale the bars |
 
 The charts use only CSS, so there is no JavaScript library to maintain. The pie chart is a conic gradient, and the bar widths are calculated in the template with `widthratio`.
+
+## API authentication
+
+The order API uses DRF token authentication. `OrderView` sets `authentication_classes` and `permission_classes` explicitly, and `REST_FRAMEWORK` in `config/settings.py` sets the same defaults for any new view.
+
+Create a client token:
+
+1. In `/admin`, add a user for the client (no staff rights needed).
+2. Open **Tokens**, add one for that user, or run `python manage.py drf_create_token <username>`.
+3. The client sends `Authorization: Token <key>` with every request.
+
+To revoke access, delete the token in the admin. Tokens do not expire, so only serve the API over HTTPS.
 
 ## Verifying that everything works
 
@@ -198,7 +211,7 @@ Expected: no issues, no changes detected, all files formatted, and every test pa
 Start the server with `python manage.py runserver`, then:
 
 1. **Data:** in `/admin`, make sure a warehouse, a product (reorder level 3) and a stock level (quantity 10) exist.
-2. **Order:** `POST /api/orders/` with a new `reference` returns `201`, and the stock quantity drops in the admin.
+2. **Order:** `POST /api/orders/` with a valid `Authorization: Token <key>` header and a new `reference` returns `201`, and the stock quantity drops in the admin.
 3. **Duplicate:** send the same `reference` again. It returns `200` and stock does not change.
 4. **Too many:** order more than is in stock. It returns `409` and stock does not change.
 5. **Bad input:** a quantity of `0` returns `400`, and an unknown `product_id` returns `404`.
@@ -208,10 +221,11 @@ Start the server with `python manage.py runserver`, then:
 9. **Recovery:** raise the quantity in the admin and run `check_low_stock`. It reports `resolved 1` and the alert disappears from the dashboard.
 10. **Access:** open `/dashboard/` in a private window while signed out. It redirects to the admin login.
 11. **CI:** the latest run on `main` in the **Actions** tab has a green tick.
-12. **Menu:** click Overview, Charts, Alerts and All stock in the sidebar. The page scrolls to each section.
-13. **Pie chart:** lower a stock level to its reorder level. A red slice appears, and the legend counts update.
-14. **Bar chart:** the lowest item appears first, its bar is red, and the line marks the reorder level.
-15. **Layout:** narrow the browser window. The sidebar shrinks to icons and the charts stack.
+12. **Token:** the same request without the header, or with a wrong key, returns `401` and stock does not change.
+13. **Menu:** click Overview, Charts, Alerts and All stock in the sidebar. The page scrolls to each section.
+14. **Pie chart:** lower a stock level to its reorder level. A red slice appears and the legend counts update.
+15. **Bar chart:** the lowest item appears first with a red bar, and the line marks its reorder level.
+16. **Layout:** narrow the browser window. The sidebar shrinks to icons and the charts stack.
 
 ## Secrets
 
@@ -219,6 +233,7 @@ Start the server with `python manage.py runserver`, then:
 - `.env.example` is committed and holds placeholders only.
 - If a real secret is ever committed, treat it as leaked: generate a new one. Deleting it in a later commit does not remove it from history.
 - CI uses a throwaway `SECRET_KEY` defined in `.github/workflows/ci.yml`. It is not a real secret.
+- API tokens are credentials. Keep them out of chats, commits and screenshots, store them in a variable when testing (`$token = "..."`), and delete any token that has been exposed.
 
 ## CI
 
@@ -253,13 +268,6 @@ The target folder is not writable for your user. Clone into a folder you own, fo
 ### `Rename from '.git/....lock' to '.git/...' failed`
 
 Another program has a Git file open. Usually VS Code's background Git, antivirus scanning, or a sync tool.
-### Charts are empty or the pie is all one colour
-
-The charts need at least one stock line. With none, the dashboard shows "nothing to chart". If the pie is entirely green, no stock line is at or below its reorder level.
-
-### Dashboard test fails on `HEALTHY` or `LOW STOCK`
-
-The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
 
 1. Answer `n` at the prompt.
 2. Close VS Code and other terminals.
@@ -324,6 +332,22 @@ Django cannot find the command. Check that the file is at `inventory/management/
 
 The template must be at `inventory/templates/inventory/dashboard.html`, which means a `templates` folder in the app and a second `inventory` folder inside it.
 
+### `401` with "Authentication credentials were not provided"
+
+The header must read `Authorization: Token <key>`, including the word `Token` and a space. A bare key is treated as no credentials. A staff login in the browser does not authenticate API calls.
+
+### `ruff format --check` fails but the diff looks identical
+
+The difference is invisible, usually line endings or a trailing newline in a pasted file. Run `ruff format .` and commit. A `.gitattributes` file containing `* text=auto eol=lf` keeps line endings consistent.
+
+### Charts are empty or the pie is all one colour
+
+The charts need at least one stock line. With none, the dashboard shows "nothing to chart". An all-green pie means no stock line is at or below its reorder level.
+
+### Dashboard test fails on `HEALTHY` or `LOW STOCK`
+
+The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
+
 ### Checkout fails because `.vscode/settings.json` would be overwritten
 
 Move the local copy aside, switch branches, then move it back:
@@ -340,5 +364,5 @@ Move-Item .vscode\settings.json $env:TEMP\vscode-settings-backup.json
 - [ ] New or changed behaviour has a test
 - [ ] No secrets, `.env`, `.venv` or `db.sqlite3` in **Files changed**
 - [ ] README status table and project structure updated
+- [ ] Dashboard opened in the browser (light and dark mode) after any template change
 - [ ] CI is green before merging
-- [ ] Dashboard opened in the browser (light and dark mode) after any template change.

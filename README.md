@@ -21,10 +21,10 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | Order API (`POST /api/orders/`) | Done |
 | CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
 | Low-stock alerts (`check_low_stock` command) | Done |
-| Staff dashboard with auto-refresh | Done |
 | Staff dashboard with menu, pie chart and bar chart | Done |
-| API authentication | (Done) |
-| Deployment, demo video | Planned |
+| API authentication (one token per client) | Done |
+| Deployment | Planned (next) |
+| Screenshots, architecture diagram, demo video | Planned |
 
 ## Tech stack
 
@@ -53,6 +53,7 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 - **Idempotent orders:** each order has a unique `reference`. The service checks for an existing order after taking the lock, so a repeated request returns the original order and reduces stock only once.
 - **Audit trail:** the order, the stock change and the `StockMovement` are written in one transaction, so all three succeed or none do.
 - **One open alert per item:** a partial unique constraint allows only one unresolved `LowStockAlert` per stock level, so overlapping checks cannot create duplicates. An alert is resolved automatically when stock recovers, and a later drop opens a new one.
+- **Authenticated API:** the order view requires a token (`Authorization: Token <key>`). Each client gets its own token, which can be revoked by deleting it in the admin. A staff session alone does not authenticate API calls.
 - **Database constraints:** a unique constraint on product and warehouse, a positive-quantity check on orders, and unsigned quantity fields back up the application code.
 
 ## Getting started (Windows, PowerShell)
@@ -123,13 +124,16 @@ Open `http://127.0.0.1:8000/admin` and add a warehouse, a product and a stock le
 ## API
 
 ### `POST /api/orders/`
-Every request needs a token in the `Authorization` header:
-
-    Authorization: Token <your-token>
-
-Create a user and a token for each client in the admin (**Tokens**) or with `python manage.py drf_create_token <username>`. Requests without a valid token get `401 Unauthorized`.
 
 Places an order and reduces stock.
+
+Every request needs a token in the `Authorization` header:
+
+```
+Authorization: Token <your-token>
+```
+
+Create a user and a token for each client in the admin (**Tokens**) or with `python manage.py drf_create_token <username>`. Requests without a valid token get `401 Unauthorized`.
 
 Request:
 
@@ -149,14 +153,15 @@ Request:
 | `409 Conflict` | Not enough stock |
 | `404 Not Found` | No stock record for that product and warehouse |
 | `400 Bad Request` | Invalid input, for example a quantity of 0 |
-| '401 Unauthorized' | Missing or invalid token |
+| `401 Unauthorized` | Missing or invalid token |
 
 A repeated `reference` returns the original order, even if the second request had different details.
 
 Example:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Headers @{Authorization="Token YOUR_TOKEN"} -Body '{"reference":"AUTH-1","product_id":1,"warehouse_id":1,"quantity":1}'
+$token = "paste-your-token-here"
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/orders/ -ContentType "application/json" -Headers @{Authorization="Token $token"} -Body '{"reference":"ORD-1001","product_id":1,"warehouse_id":1,"quantity":2}'
 ```
 
 ## Low-stock alerts
@@ -179,9 +184,7 @@ Alerts appear in the Django admin under **Low stock alerts** and on the dashboar
 
 ## Dashboard
 
-## Dashboard
-
-Staff open `/dashboard/` (login required) to see the state of the stock at a glance.
+Staff open `/dashboard/` (login required) to see the state of the stock at a glance:
 
 - **Menu:** a sidebar that jumps to Overview, Charts, Alerts and All stock, shows the number of open alerts, and links to Products, Stock levels, Orders and the admin.
 - **Summary:** counters for stock lines, items that are low right now, and open alerts.
@@ -190,7 +193,7 @@ Staff open `/dashboard/` (login required) to see the state of the stock at a gla
 - **Open alerts:** a table of unresolved alerts with the quantity when each was raised.
 - **All stock levels:** every product and warehouse with a LOW STOCK or HEALTHY badge.
 
-The page reloads every 10 seconds and follows the system's light or dark mode. Anonymous visitors are redirected to the admin login. The status badges and charts are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
+The page reloads every 10 seconds and follows the system's light or dark mode. Anonymous visitors are redirected to the admin login. The badges and charts are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
 
 ## Testing and quality
 
@@ -200,7 +203,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API, the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking. The tests also check the chart data.
+The test suite covers the order service, the order API (including authentication), the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -233,16 +236,16 @@ stockguard/
 
 ## Known limitations
 
-- Tokens do not expire. Use HTTPS in production, and revoke a token by deleting it in the admin
+- API tokens do not expire. Revoke one by deleting it in the admin, and serve the API over HTTPS.
+- The bar chart shows only the eight riskiest stock lines. The table lists all of them.
+- Charts are drawn with CSS, so they have no tooltips or zoom.
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
 - The dashboard reloads the page every 10 seconds. It is not a live push.
 - Single-currency, single-tenant, with no payments or invoicing.
-- The bar chart shows only the eight riskiest stock lines. The table lists all of them.
-- Charts are drawn with CSS, so they have no tooltips or zoom.
 
 ## Roadmap
 
-1. API authentication
+1. Deployment: production settings, hosting and a scheduled stock check
 2. Architecture diagram, screenshots and a short demo video
 
 Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
