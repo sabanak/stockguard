@@ -17,9 +17,10 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import include, path
+from inventory.lists import orders, products, stock_levels
+
 from inventory.dashboard import dashboard
 from inventory.orders_ui import order_new
-from inventory.lists import orders, products, stock_levels
 
 urlpatterns = [
     path("admin/", admin.site.urls),
