@@ -3,6 +3,7 @@ from django.shortcuts import render
 
 from .forms import OrderForm, new_reference
 from .models import Order
+from .pages import render_page
 from .services import InsufficientStock, place_order
 
 
@@ -55,7 +56,9 @@ def order_new(request):
         form = OrderForm(initial={"reference": new_reference()})
 
     context = panel_context(form, result)
-    # Partial loading: JavaScript asks for just the form and recent orders
-    if request.headers.get("X-Partial") == "1":
+    # Partial loading: a background form submit gets just the panel back
+    if request.method == "POST" and request.headers.get("X-Partial") == "1":
         return render(request, "inventory/_order_panel.html", context)
-    return render(request, "inventory/order_new.html", context)
+    return render_page(
+        request, "inventory/order_new.html", context, "New order - StockGuard"
+    )
