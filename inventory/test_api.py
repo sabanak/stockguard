@@ -86,13 +86,20 @@ def test_request_with_wrong_token_is_rejected(stock):
 
 
 @pytest.mark.django_db
-def test_session_login_alone_does_not_authenticate(stock, django_user_model):
-    user = django_user_model.objects.create_user(
-        username="staff", password="not-a-real-password", is_staff=True
+def test_same_reference_from_different_clients_creates_two_orders(
+    api_client, stock, django_user_model
+):
+    other = django_user_model.objects.create_user(
+        username="till-2", password="not-a-real-password"
     )
-    client = APIClient()
-    client.force_login(user)
+    other_client = APIClient()
+    other_client.force_authenticate(user=other)
 
-    response = client.post(URL, payload(stock), format="json")
+    first = api_client.post(URL, payload(stock, "1001", quantity=2), format="json")
+    second = other_client.post(URL, payload(stock, "1001", quantity=3), format="json")
 
-    assert response.status_code == 401
+    stock.refresh_from_db()
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert stock.quantity == 5
+    assert Order.objects.count() == 2

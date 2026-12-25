@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -35,8 +36,10 @@ class StockLevel(models.Model):
 
 
 class Order(models.Model):
-    # A repeated request with the same reference cannot create a second order
-    reference = models.CharField(max_length=100, unique=True)
+    client = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
+    )
+    reference = models.CharField(max_length=100)
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
     quantity = models.PositiveIntegerField()
@@ -44,9 +47,12 @@ class Order(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["client", "reference"], name="unique_reference_per_client"
+            ),
             models.CheckConstraint(
                 condition=Q(quantity__gt=0), name="order_quantity_positive"
-            )
+            ),
         ]
 
 

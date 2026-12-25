@@ -22,3 +22,11 @@ def api_client(django_user_model):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
     return client
+
+
+@pytest.fixture
+def order_client(django_user_model):
+    """A user that places orders directly through the service."""
+    return django_user_model.objects.create_user(
+        username="client-a", password="not-a-real-password"
+    )
