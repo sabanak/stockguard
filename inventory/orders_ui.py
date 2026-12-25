@@ -24,6 +24,7 @@ def order_new(request):
             stock = form.cleaned_data["stock"]
             try:
                 order, created = place_order(
+                    client=request.user,
                     reference=form.cleaned_data["reference"],
                     product_id=stock.product_id,
                     warehouse_id=stock.warehouse_id,
