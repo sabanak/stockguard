@@ -12,7 +12,7 @@ Shops that sell in store and online often track stock in spreadsheets or separat
 
 StockGuard keeps one reliable stock count, rejects orders that would push stock below zero, warns staff when an item is running low, and records every change.
 
-## Status
+## Features
 
 | Feature | Status |
 |---|---|
@@ -22,9 +22,9 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | CI: ruff, pytest and GitHub Actions on PostgreSQL | Done |
 | Low-stock alerts (`check_low_stock` command) | Done |
 | Staff dashboard with menu, pie chart and bar chart | Done |
+| Staff web app: New order, Products, Stock levels, Orders (partial loading) | Done |
+| Order references unique per client | Done |
 | API authentication (one token per client) | Done |
-| Deployment | Planned (next) |
-| Screenshots, architecture diagram, demo video | Planned |
 
 ## Tech stack
 
@@ -43,14 +43,14 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | `Product` | A sellable item with a SKU and a reorder level |
 | `Warehouse` | A place that holds stock |
 | `StockLevel` | Quantity of one product in one warehouse (one row per pair, never negative) |
-| `Order` | A customer order, identified by a unique `reference` |
+| `Order` | A customer order, placed by a client (the API user or staff member) with a `reference` that is unique per client |
 | `StockMovement` | An audit record for every stock change |
 | `LowStockAlert` | A warning raised when a stock level reaches its product's reorder level |
 
 ### Design decisions
 
 - **Row locking:** `place_order` locks the stock row with `select_for_update` inside a transaction. Concurrent orders for the same item run one after another, so they cannot both take the last unit.
-- **Idempotent orders:** each order has a unique `reference`. The service checks for an existing order after taking the lock, so a repeated request returns the original order and reduces stock only once.
+- **Idempotent orders:** each order has a `reference` that is unique per client, enforced by a database constraint on client and reference. The service checks for an existing order after taking the lock, so a repeated request from the same client returns the original order and reduces stock only once. Two clients can use the same reference without affecting each other, and a same-moment clash on different stock lines is caught and answered with the winning order instead of an error.
 - **Audit trail:** the order, the stock change and the `StockMovement` are written in one transaction, so all three succeed or none do.
 - **One open alert per item:** a partial unique constraint allows only one unresolved `LowStockAlert` per stock level, so overlapping checks cannot create duplicates. An alert is resolved automatically when stock recovers, and a later drop opens a new one.
 - **Authenticated API:** the order view requires a token (`Authorization: Token <key>`). Each client gets its own token, which can be revoked by deleting it in the admin. A staff session alone does not authenticate API calls.
@@ -155,7 +155,7 @@ Request:
 | `400 Bad Request` | Invalid input, for example a quantity of 0 |
 | `401 Unauthorized` | Missing or invalid token |
 
-A repeated `reference` returns the original order, even if the second request had different details.
+References are unique per client. A repeated `reference` from the same client returns that client's original order, even if the second request had different details.
 
 Example:
 
@@ -178,9 +178,9 @@ Opened 1 alert(s), resolved 0.
 
 - It opens one alert for each low item that has no open alert.
 - It resolves open alerts for items whose stock has recovered.
-- Running it again changes nothing, so it is safe to schedule.
+- Running it again changes nothing.
 
-Alerts appear in the Django admin under **Low stock alerts** and on the dashboard. To check automatically, run the command on a schedule (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+Alerts appear in the Django admin under **Low stock alerts** and on the dashboard.
 
 ## Dashboard
 
@@ -195,6 +195,16 @@ Staff open `/dashboard/` (login required) to see the state of the stock at a gla
 
 The page reloads every 10 seconds and follows the system's light or dark mode. Anonymous visitors are redirected to the admin login. The badges and charts are calculated live, while the open alerts table updates whenever `check_low_stock` runs.
 
+## Staff web app
+
+Staff sign in with their admin account and use the same layout and menu throughout:
+
+- **Dashboard:** `/dashboard/`, described above.
+- **New order:** `/orders/new/` places an order through the same `place_order` service as the API. Each form carries a unique reference, so a double click or refresh cannot place the order twice.
+- **Products, Stock levels, Orders:** `/products/`, `/stock/` and `/orders/` list the records, each with an **Open in admin** button.
+
+Clicking a menu item loads only the page content and swaps it in, so the menu stays put and the browser's back button still works. The server sends a content-only fragment when the request carries the header `X-Partial: 1`, and the full page otherwise, so every page also works without JavaScript. The dashboard and list pages refresh themselves in the background, and the order form submits in the background and updates in place.
+
 ## Testing and quality
 
 ```powershell
@@ -203,7 +213,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API (including authentication), the alert check and the dashboard. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API (including authentication), the alert check, the dashboard and the staff pages. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -220,8 +230,11 @@ stockguard/
 │   ├── services.py            # place_order: locking, idempotency, audit
 │   ├── alerts.py              # low-stock check logic
 │   ├── dashboard.py           # staff dashboard view
-│   ├── templates/inventory/
-│   │   └── dashboard.html     # dashboard page
+│   ├── orders_ui.py           # New order page
+│   ├── lists.py               # Products, Stock levels and Orders pages
+│   ├── forms.py               # order form
+│   ├── pages.py               # full page or content-only fragment
+│   ├── templates/inventory/   # base layout, pages and fragments
 │   ├── views.py               # order API view
 │   ├── urls.py                # API routes
 │   ├── admin.py
@@ -239,16 +252,12 @@ stockguard/
 - API tokens do not expire. Revoke one by deleting it in the admin, and serve the API over HTTPS.
 - The bar chart shows only the eight riskiest stock lines. The table lists all of them.
 - Charts are drawn with CSS, so they have no tooltips or zoom.
+- The partial loading script has no automated browser tests. The server side is tested.
+- Orders cannot be cancelled or returned.
+- Stock is received by editing a quantity in the admin, which does not record a stock movement.
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
 - The dashboard reloads the page every 10 seconds. It is not a live push.
 - Single-currency, single-tenant, with no payments or invoicing.
-
-## Roadmap
-
-1. Deployment: production settings, hosting and a scheduled stock check
-2. Architecture diagram, screenshots and a short demo video
-
-Further ideas: sales channel integrations (for example Shopify), reorder suggestions from sales history, and live updates with Django Channels.
 
 ## Contributing and development
 
