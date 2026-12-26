@@ -73,3 +73,12 @@ def test_partial_request_returns_only_the_content(staff_client, stock, url):
     assert "<html" not in response.content.decode()
     assert "StockGuard" in response["X-Title"]
     assert "X-Partial" in response["Vary"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("url", ALL_PAGES)
+def test_menu_marks_the_current_page_and_offers_sign_out(staff_client, stock, url):
+    content = staff_client.get(url).content.decode()
+
+    assert 'aria-current="page"' in content
+    assert "Sign out" in content
