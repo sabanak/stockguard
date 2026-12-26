@@ -143,24 +143,6 @@ Try it by hand:
 3. Run it again and expect `Opened 0 alert(s), resolved 0.`
 4. Raise the quantity, run it once more and expect `resolved 1`.
 
-### Running it on a schedule
-
-The command is safe to run repeatedly, so schedule it every few minutes.
-
-**Linux server (cron):**
-
-```
-*/5 * * * * cd /path/to/stockguard && .venv/bin/python manage.py check_low_stock
-```
-
-**Windows (Task Scheduler):** create a basic task that repeats every 5 minutes, with:
-
-- Program: `D:\dev\stockguard\.venv\Scripts\python.exe`
-- Arguments: `manage.py check_low_stock`
-- Start in: `D:\dev\stockguard`
-
-Adjust the paths to your machine.
-
 ## Dashboard
 
 The page is served by `inventory/dashboard.py` and the template `inventory/templates/inventory/dashboard.html`, at `/dashboard/`. It needs a staff login, so sign in at `/admin` first.
@@ -177,6 +159,17 @@ The view sends these values to the template:
 | `chart_max` | The largest quantity or reorder level among the chart items, used to scale the bars |
 
 The charts use only CSS, so there is no JavaScript library to maintain. The pie chart is a conic gradient, and the bar widths are calculated in the template with `widthratio`.
+
+## Staff pages and partial loading
+
+`inventory/base.html` holds the layout, all styles and the navigation script. Page templates extend `{{ base_template }}`, which the `render_page` helper in `inventory/pages.py` sets:
+
+- A normal request gets `base.html`, so the full page renders.
+- A request with the header `X-Partial: 1` gets `_partial.html`, so only the page content is returned, together with an `X-Title` header for the browser tab and `Vary: X-Partial` so caches keep the two apart.
+
+To add a page: write a view that calls `render_page`, add a template that extends `base_template`, add the route in `config/urls.py`, and add a menu link with the `data-nav` attribute so the script loads it in place. A `data-refresh="N"` attribute on the page's outer element makes it refresh every N seconds.
+
+The order form panel is a separate fragment, `_order_panel.html`. A background `POST` with `X-Partial: 1` returns just that panel.
 
 ## API authentication
 
@@ -226,6 +219,10 @@ Start the server with `python manage.py runserver`, then:
 14. **Pie chart:** lower a stock level to its reorder level. A red slice appears and the legend counts update.
 15. **Bar chart:** the lowest item appears first with a red bar, and the line marks its reorder level.
 16. **Layout:** narrow the browser window. The sidebar shrinks to icons and the charts stack.
+17. **References per client:** send the same `reference` with two different tokens. Both return `201` and both orders exist. Repeating it with the first token returns `200` and stock does not change.
+18. **New order page:** place an order. The message appears without a page reload, stock in the dropdown drops, and the order shows under Recent orders.
+19. **Menu:** click Products, Stock levels and Orders. The content swaps without a flash, the URL and highlight change, and the back button returns to the previous page.
+20. **Background refresh:** change a stock quantity in the admin. The dashboard updates within 10 seconds without a reload.
 
 ## Secrets
 
@@ -254,6 +251,16 @@ pytest
 ```
 
 When a run fails, open the run on the **Actions** tab, expand the step with the red cross and read the last lines.
+
+## Not covered by automated tests
+
+Known gaps, so nobody assumes they are verified:
+
+- The navigation and form scripts in `base.html` (menu swapping, back button, background refresh, order form swap) have no browser tests. Known weaknesses: a slow refresh can overwrite a page you have since navigated to, and an error response could be swapped into the form.
+- Two simultaneous orders from the same client with the same reference for different stock lines. The service catches the database error and returns the winning order, but no test exercises that path.
+- Two overlapping runs of `check_low_stock`.
+- The setup steps in the README on a clean machine.
+- Dark mode, small screens and screen readers, which were only checked by eye.
 
 ## Troubleshooting
 
@@ -347,6 +354,22 @@ The charts need at least one stock line. With none, the dashboard shows "nothing
 ### Dashboard test fails on `HEALTHY` or `LOW STOCK`
 
 The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
+
+### The menu reloads the whole page instead of swapping content
+
+The navigation script did not run or the link lacks `data-nav`. Open the browser console for a script error, and check that the link in `base.html` has the `data-nav` attribute. The page still works, it just loads in full.
+
+### A page looks unstyled
+
+All styles live in `base.html`. Check that the file was replaced and that the page's template extends `base_template`.
+
+### `NoReverseMatch` for `products`, `stock`, `orders` or `order-new`
+
+The route is missing or named differently in `config/urls.py`. The menu uses these names.
+
+### `IntegrityError` on `reference` after pulling the client change
+
+The migration that makes references unique per client was not applied. Run `python manage.py migrate`.
 
 ### Checkout fails because `.vscode/settings.json` would be overwritten
 
