@@ -160,6 +160,13 @@ The view sends these values to the template:
 
 The charts use only CSS, so there is no JavaScript library to maintain. The pie chart is a conic gradient, and the bar widths are calculated in the template with `widthratio`.
 
+## Rules for application code
+
+- **No typed links.** Use `reverse("name")` in Python and `{% url 'name' %}` in templates. `test_no_hardcoded_links.py` fails if a link such as `/admin/` is typed into application code.
+- **No tunable values in logic.** Read them with `option("NAME")` from `inventory/config.py`. To add one, add it to the `STOCKGUARD` block in `config/settings.py` with an environment variable, document it in the README table, and add a test in `test_config.py`.
+- **Calculations belong in views.** Templates display values. Percentages, widths and status labels are computed in the view, with the status logic in `inventory/status.py`.
+- **Dates use Django's locale formats,** such as `SHORT_DATETIME_FORMAT`, not typed patterns.
+
 ## Staff pages and partial loading
 
 `inventory/base.html` holds the layout, all styles and the navigation script. Page templates extend `{{ base_template }}`, which the `render_page` helper in `inventory/pages.py` sets:
@@ -354,6 +361,14 @@ The charts need at least one stock line. With none, the dashboard shows "nothing
 ### Dashboard test fails on `HEALTHY` or `LOW STOCK`
 
 The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
+
+### `KeyError` for a `STOCKGUARD` option
+
+`config/settings.py` is missing the `STOCKGUARD` block, or an option was added to the code without adding it to the block. Every option the code reads must exist there.
+
+### `test_no_hardcoded_links` fails
+
+The failure lists the files that contain a typed link. Replace it with `reverse()` in Python or `{% url %}` in a template.
 
 ### The menu reloads the whole page instead of swapping content
 
