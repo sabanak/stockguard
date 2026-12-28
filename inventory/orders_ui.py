@@ -1,16 +1,17 @@
 from django.contrib.admin.views.decorators import staff_member_required
 from django.shortcuts import render
 
+from .config import option
 from .forms import OrderForm, new_reference
 from .models import Order
-from .pages import render_page
+from .pages import is_partial, render_page
 from .services import InsufficientStock, place_order
 
 
 def panel_context(form, result=None):
     recent = Order.objects.select_related("product", "warehouse").order_by(
         "-created_at"
-    )[:5]
+    )[: option("RECENT_ORDERS")]
     return {"form": form, "result": result, "recent_orders": recent}
 
 
@@ -58,8 +59,6 @@ def order_new(request):
 
     context = panel_context(form, result)
     # Partial loading: a background form submit gets just the panel back
-    if request.method == "POST" and request.headers.get("X-Partial") == "1":
+    if request.method == "POST" and is_partial(request):
         return render(request, "inventory/_order_panel.html", context)
-    return render_page(
-        request, "inventory/order_new.html", context, "New order - StockGuard"
-    )
+    return render_page(request, "inventory/order_new.html", context, "New order")

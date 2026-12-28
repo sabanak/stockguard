@@ -1,7 +1,7 @@
 {% extends base_template %}
 
 {% block content %}
-<div data-refresh="30">
+<div data-refresh="{{ refresh_seconds }}">
   <div class="eyebrow">Records</div>
   <h1>{{ heading }}</h1>
   <p class="subheading">{{ subheading }}</p>

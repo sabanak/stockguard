@@ -135,3 +135,19 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+def _env_int(name, default):
+    return int(os.environ.get(name, default))
+
+
+STOCKGUARD = {
+    "SITE_NAME": os.environ.get("STOCKGUARD_SITE_NAME", "StockGuard"),
+    "CHART_ROWS": _env_int("STOCKGUARD_CHART_ROWS", 8),
+    "ORDER_LIST_LIMIT": _env_int("STOCKGUARD_ORDER_LIST_LIMIT", 100),
+    "RECENT_ORDERS": _env_int("STOCKGUARD_RECENT_ORDERS", 5),
+    "DASHBOARD_REFRESH_SECONDS": _env_int("STOCKGUARD_DASHBOARD_REFRESH_SECONDS", 10),
+    "LIST_REFRESH_SECONDS": _env_int("STOCKGUARD_LIST_REFRESH_SECONDS", 30),
+    "REFERENCE_PREFIX": os.environ.get("STOCKGUARD_REFERENCE_PREFIX", "WEB"),
+    "REFERENCE_LENGTH": _env_int("STOCKGUARD_REFERENCE_LENGTH", 12),
+}

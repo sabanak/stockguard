@@ -2,12 +2,14 @@ import uuid
 
 from django import forms
 
-from .models import StockLevel
+from .config import option
+from .models import Order, StockLevel
 
 
 def new_reference():
     """A unique order reference, created when the form is first shown."""
-    return f"WEB-{uuid.uuid4().hex[:12].upper()}"
+    token = uuid.uuid4().hex[: option("REFERENCE_LENGTH")].upper()
+    return f"{option('REFERENCE_PREFIX')}-{token}"
 
 
 class StockChoiceField(forms.ModelChoiceField):
@@ -25,7 +27,10 @@ class OrderForm(forms.Form):
         empty_label="Choose a product",
     )
     quantity = forms.IntegerField(min_value=1, initial=1)
-    reference = forms.CharField(max_length=100, widget=forms.HiddenInput)
+    reference = forms.CharField(
+        max_length=Order._meta.get_field("reference").max_length,
+        widget=forms.HiddenInput,
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

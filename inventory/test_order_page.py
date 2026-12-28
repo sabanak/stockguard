@@ -1,17 +1,10 @@
 import pytest
+from django.urls import reverse
 
 from inventory.models import Order, StockMovement
+from inventory.pages import PARTIAL_HEADER, PARTIAL_VALUE
 
-URL = "/orders/new/"
-
-
-@pytest.fixture
-def staff_client(client, django_user_model):
-    staff = django_user_model.objects.create_user(
-        username="staff", password="not-a-real-password", is_staff=True
-    )
-    client.force_login(staff)
-    return client
+URL = reverse("order-new")
 
 
 def post_order(client, stock, reference="WEB-1", quantity=2, **extra):
@@ -24,7 +17,7 @@ def test_page_requires_staff_login(client):
     response = client.get(URL)
 
     assert response.status_code == 302
-    assert "/admin/login/" in response["Location"]
+    assert reverse("admin:login") in response["Location"]
 
 
 @pytest.mark.django_db
@@ -78,7 +71,7 @@ def test_invalid_quantity_is_rejected(staff_client, stock):
 
 @pytest.mark.django_db
 def test_partial_request_returns_only_the_panel(staff_client, stock):
-    response = post_order(staff_client, stock, headers={"X-Partial": "1"})
+    response = post_order(staff_client, stock, headers={PARTIAL_HEADER: PARTIAL_VALUE})
 
     content = response.content.decode()
     assert response.status_code == 200
