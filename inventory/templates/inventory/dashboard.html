@@ -1,15 +1,15 @@
 {% extends base_template %}
 
 {% block content %}
-<div data-refresh="10">
+<div data-refresh="{{ refresh_seconds }}">
   <header class="topbar">
     <div>
       <div class="eyebrow">Inventory workspace</div>
       <h1>Good overview.</h1>
       <p class="subheading">Here’s what’s happening across your stock today.</p>
     </div>
-    <div class="refresh-pill" title="This page updates itself every 10 seconds">
-      <span class="live-dot"></span> Live · 10 sec
+    <div class="refresh-pill" title="This page updates itself every {{ refresh_seconds }} seconds">
+      <span class="live-dot"></span> Live · {{ refresh_seconds }} sec
     </div>
   </header>
 
@@ -17,7 +17,7 @@
     <div class="section-heading">
       <div>
         <h2>At a glance</h2>
-        <p>Your inventory health, updated {% now "H:i:s" %}.</p>
+        <p>Your inventory health, updated {% now "TIME_FORMAT" %}.</p>
       </div>
     </div>
     <div class="stats">
@@ -57,7 +57,7 @@
         </div>
         {% if total %}
         <div class="chart-body pie-wrap">
-          <div class="pie" style="--low-pct: {% widthratio low_count total 100 %}%" role="img" aria-label="{{ healthy_count }} healthy and {{ low_count }} low out of {{ total }} stock lines"></div>
+          <div class="pie" style="--low-pct: {{ low_pct }}%" role="img" aria-label="{{ healthy_count }} healthy and {{ low_count }} low out of {{ total }} stock lines"></div>
           <div class="legend">
             <div class="legend-item"><span class="swatch ok"></span>Healthy <strong>{{ healthy_count }}</strong></div>
             <div class="legend-item"><span class="swatch low"></span>Low stock <strong>{{ low_count }}</strong></div>
@@ -86,8 +86,8 @@
                 <span class="product-sku">{{ item.warehouse.name }}</span>
               </div>
               <div class="bar-track" role="img" aria-label="{{ item.quantity }} in stock, reorder level {{ item.product.reorder_level }}">
-                <span class="bar-fill{% if item.is_low %} low{% endif %}" style="width: {% widthratio item.quantity chart_max 100 %}%"></span>
-                <span class="bar-mark" style="left: {% widthratio item.product.reorder_level chart_max 100 %}%"></span>
+                <span class="bar-fill {{ item.status }}" style="width: {{ item.bar_pct }}%"></span>
+                <span class="bar-mark" style="left: {{ item.mark_pct }}%"></span>
               </div>
               <span class="bar-value quantity">{{ item.quantity }}</span>
             </div>
@@ -133,7 +133,7 @@
               </td>
               <td>{{ alert.stock.warehouse.name }}</td>
               <td><span class="quantity">{{ alert.quantity_at_alert }}</span></td>
-              <td>{{ alert.created_at|date:"d M, H:i" }}</td>
+              <td>{{ alert.created_at|date:"SHORT_DATETIME_FORMAT" }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -181,7 +181,7 @@
               <td><span class="quantity">{{ item.quantity }}</span></td>
               <td>{{ item.product.reorder_level }}</td>
               <td>
-                {% if item.is_low %}<span class="status low">LOW STOCK</span>{% else %}<span class="status ok">HEALTHY</span>{% endif %}
+                <span class="status {{ item.status }}">{{ item.status_label }}</span>
               </td>
             </tr>
             {% endfor %}
@@ -199,8 +199,8 @@
   </section>
 
   <footer class="footer">
-    <span>StockGuard · Inventory control</span>
-    <span>Last refreshed {% now "d M Y, H:i:s" %}</span>
+    <span>{{ site_name }} · Inventory control</span>
+    <span>Last refreshed {% now "DATETIME_FORMAT" %}</span>
   </footer>
 </div>
 {% endblock %}

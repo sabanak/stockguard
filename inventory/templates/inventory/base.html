@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ page_title|default:"StockGuard" }}</title>
+  <title>{{ page_title }}</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -158,7 +158,7 @@
     <div class="brand">
       <div class="brand-mark">S</div>
       <div class="brand-copy">
-        <div class="brand-name">StockGuard</div>
+        <div class="brand-name">{{ site_name }}</div>
         <div class="brand-caption">Inventory control</div>
       </div>
     </div>
@@ -179,7 +179,7 @@
     {% endwith %}
 
     <div class="nav-label">Admin</div>
-    <a class="nav-link" href="/admin/"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Admin site</span></a>
+    <a class="nav-link" href="{% url 'admin:index' %}"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Admin site</span></a>
 
     <div class="nav-label">Account</div>
     <form method="post" action="{% url 'admin:logout' %}">
@@ -190,7 +190,7 @@
     <div class="sidebar-bottom">A clearer view of your inventory, so you can act before stock runs out.</div>
   </aside>
 
-  <main class="main" id="page" tabindex="-1">
+  <main class="main" id="page" tabindex="-1" data-login-path="{{ login_url }}" data-partial-header="{{ partial_header }}" data-partial-value="{{ partial_value }}" data-title-header="{{ title_header }}">
     {% block content %}{% endblock %}
   </main>
 
@@ -200,6 +200,8 @@
   var timer = null;
   var current = location.pathname;
   var seq = 0;
+  var partial = {};
+  partial[page.dataset.partialHeader] = page.dataset.partialValue;
 
   function setActive() {
     document.querySelectorAll(".nav-link[data-nav]").forEach(function (a) {
@@ -222,11 +224,11 @@
 
   function load(url, push, silent) {
     var id = ++seq;
-    return fetch(url, { headers: { "X-Partial": "1" }, credentials: "same-origin" })
+    return fetch(url, { headers: partial, credentials: "same-origin" })
       .then(function (r) {
-        if (r.redirected && r.url.indexOf("/admin/login") !== -1) { location.href = r.url; return null; }
+        if (r.redirected && new URL(r.url).pathname === page.dataset.loginPath) { location.href = r.url; return null; }
         if (!r.ok) { throw new Error(r.status); }
-        var title = r.headers.get("X-Title");
+        var title = r.headers.get(page.dataset.titleHeader);
         return r.text().then(function (html) {
           if (id !== seq) { return; }
           page.innerHTML = html;
@@ -270,7 +272,7 @@
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     button.textContent = "Placing order...";
-    fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Partial": "1" }, credentials: "same-origin" })
+    fetch(form.action, { method: "POST", body: new FormData(form), headers: partial, credentials: "same-origin" })
       .then(function (r) {
         if (r.redirected || !r.ok) { throw new Error("unexpected response"); }
         return r.text();
