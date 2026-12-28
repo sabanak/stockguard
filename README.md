@@ -205,6 +205,23 @@ Staff sign in with their admin account and use the same layout and menu througho
 
 Clicking a menu item loads only the page content and swaps it in, so the menu stays put and the browser's back button still works. The server sends a content-only fragment when the request carries the header `X-Partial: 1`, and the full page otherwise, so every page also works without JavaScript. The dashboard and list pages refresh themselves in the background, and the order form submits in the background and updates in place.
 
+## Configuration
+
+Values that could change live in one place, the `STOCKGUARD` block in `config/settings.py`, and each can be overridden with an environment variable. The code reads them through `inventory/config.py` and never falls back to a hidden default: a missing option raises an error.
+
+| Option | Environment variable | Default | Used for |
+|---|---|---|---|
+| `SITE_NAME` | `STOCKGUARD_SITE_NAME` | `StockGuard` | Name in the menu and page titles |
+| `CHART_ROWS` | `STOCKGUARD_CHART_ROWS` | `8` | Stock lines shown in the bar chart |
+| `ORDER_LIST_LIMIT` | `STOCKGUARD_ORDER_LIST_LIMIT` | `100` | Orders listed on the Orders page |
+| `RECENT_ORDERS` | `STOCKGUARD_RECENT_ORDERS` | `5` | Orders listed under New order |
+| `DASHBOARD_REFRESH_SECONDS` | `STOCKGUARD_DASHBOARD_REFRESH_SECONDS` | `10` | How often the dashboard refreshes |
+| `LIST_REFRESH_SECONDS` | `STOCKGUARD_LIST_REFRESH_SECONDS` | `30` | How often the record pages refresh |
+| `REFERENCE_PREFIX` | `STOCKGUARD_REFERENCE_PREFIX` | `WEB` | Prefix of references made by New order |
+| `REFERENCE_LENGTH` | `STOCKGUARD_REFERENCE_LENGTH` | `12` | Length of the random part of a reference |
+
+Links are never typed into the code. Python builds them with `reverse()` and templates with `{% url %}`, and a test fails if application code contains a typed link. Percentages, bar widths and status labels are calculated in the views, not in the templates.
+
 ## Testing and quality
 
 ```powershell
@@ -213,7 +230,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API (including authentication), the alert check, the dashboard and the staff pages. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API (including authentication), the alert check, the dashboard, the staff pages and the configuration options. The shared fixtures generate unique names and users, and the API tests derive their quantities and totals from the starting stock. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -234,6 +251,8 @@ stockguard/
 │   ├── lists.py               # Products, Stock levels and Orders pages
 │   ├── forms.py               # order form
 │   ├── pages.py               # full page or content-only fragment
+│   ├── config.py              # reads options from settings
+│   ├── status.py              # low/healthy status and percentages
 │   ├── templates/inventory/   # base layout, pages and fragments
 │   ├── views.py               # order API view
 │   ├── urls.py                # API routes
