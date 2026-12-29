@@ -264,7 +264,7 @@ When a run fails, open the run on the **Actions** tab, expand the step with the 
 Known gaps, so nobody assumes they are verified:
 
 - The navigation and form scripts in `base.html` (menu swapping, back button, background refresh, order form swap) have no browser tests. Known weaknesses: a slow refresh can overwrite a page you have since navigated to, and an error response could be swapped into the form.
-- Two simultaneous orders from the same client with the same reference for different stock lines. The service catches the database error and returns the winning order, but no test exercises that path.
+- The same-moment duplicate (same client and reference, different stock lines) is tested by making the duplicate check miss once, not by a real parallel race.
 - Two overlapping runs of `check_low_stock`.
 - The setup steps in the README on a clean machine.
 - Dark mode, small screens and screen readers, which were only checked by eye.

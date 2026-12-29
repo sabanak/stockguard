@@ -60,3 +60,14 @@ def staff_client(client, make_user):
     """A browser-style client signed in as a staff user."""
     client.force_login(make_user(is_staff=True))
     return client
+
+
+@pytest.fixture
+def other_stock(stock):
+    """A second stock line: a different product in the same warehouse."""
+    product = Product.objects.create(
+        sku=unique("sku"), name=unique("product"), reorder_level=STARTING_QUANTITY
+    )
+    return StockLevel.objects.create(
+        product=product, warehouse=stock.warehouse, quantity=STARTING_QUANTITY
+    )
