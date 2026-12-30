@@ -53,6 +53,12 @@ def place_order(*, client, reference, product_id, warehouse_id, quantity):
 
         stock.quantity -= quantity
         stock.save(update_fields=["quantity"])
-        StockMovement.objects.create(stock=stock, change=-quantity, order=order)
+        StockMovement.objects.create(
+            stock=stock,
+            change=-quantity,
+            order=order,
+            reason=StockMovement.Reason.SALE,
+            user=client,
+        )
 
     return order, True
