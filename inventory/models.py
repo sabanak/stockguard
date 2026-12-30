@@ -57,8 +57,16 @@ class Order(models.Model):
 
 
 class StockMovement(models.Model):
+    class Reason(models.TextChoices):
+        SALE = "sale", "Sale"
+        CORRECTION = "correction", "Correction"
+
     stock = models.ForeignKey(StockLevel, on_delete=models.PROTECT)
-    change = models.IntegerField()  # positive = received, negative = sold
+    change = models.IntegerField()  # positive = added, negative = removed
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
+    )
     order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
