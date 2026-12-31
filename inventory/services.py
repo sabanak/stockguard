@@ -1,6 +1,6 @@
 from django.db import IntegrityError, transaction
 
-from .models import Order, StockLevel, StockMovement
+from .models import Delivery, Order, StockLevel, StockMovement
 
 
 class InsufficientStock(Exception):
@@ -62,3 +62,45 @@ def place_order(*, client, reference, product_id, warehouse_id, quantity):
         )
 
     return order, True
+
+
+def receive_stock(*, user, reference, stock_id, quantity):
+    """Add delivered stock safely and record who received it.
+
+    The reference is unique per user, so a repeated submit never adds the
+    stock twice. Returns (delivery, created).
+    """
+    if quantity <= 0:
+        raise ValueError("quantity must be greater than zero")
+
+    with transaction.atomic():
+        stock = StockLevel.objects.select_for_update().get(pk=stock_id)
+
+        existing = Delivery.objects.filter(
+            received_by=user, reference=reference
+        ).first()
+        if existing is not None:
+            return existing, False
+
+        try:
+            with transaction.atomic():
+                delivery = Delivery.objects.create(
+                    received_by=user,
+                    reference=reference,
+                    stock=stock,
+                    quantity=quantity,
+                )
+        except IntegrityError:
+            return Delivery.objects.get(received_by=user, reference=reference), False
+
+        stock.quantity += quantity
+        stock.save(update_fields=["quantity"])
+        StockMovement.objects.create(
+            stock=stock,
+            change=quantity,
+            delivery=delivery,
+            reason=StockMovement.Reason.DELIVERY,
+            user=user,
+        )
+
+    return delivery, True

@@ -52,3 +52,11 @@ def test_order_list_follows_the_configured_limit(staff_client, stock, settings):
     response = staff_client.get(reverse("orders"))
 
     assert len(response.context["rows"]) == 2
+
+
+def test_delivery_reference_uses_its_own_prefix(settings):
+    configure(settings, DELIVERY_REFERENCE_PREFIX="GRN")
+
+    prefix, _ = new_reference("DELIVERY_REFERENCE_PREFIX").split("-", 1)
+
+    assert prefix == "GRN"
