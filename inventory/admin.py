@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.db import transaction
 
 from .models import (
+    Delivery,
     LowStockAlert,
     Order,
     Product,
@@ -40,8 +41,23 @@ class OrderAdmin(ReadOnlyAdmin):
 
 @admin.register(StockMovement)
 class StockMovementAdmin(ReadOnlyAdmin):
-    list_display = ("created_at", "stock", "change", "reason", "user", "order")
+    list_display = (
+        "created_at",
+        "stock",
+        "change",
+        "reason",
+        "user",
+        "order",
+        "delivery",
+    )
     list_filter = ("reason", "created_at")
+
+
+@admin.register(Delivery)
+class DeliveryAdmin(ReadOnlyAdmin):
+    list_display = ("reference", "stock", "quantity", "received_by", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("reference",)
 
 
 @admin.register(StockLevel)

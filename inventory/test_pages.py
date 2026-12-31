@@ -7,7 +7,7 @@ from inventory.pages import PARTIAL_HEADER, PARTIAL_VALUE, TITLE_HEADER
 from inventory.status import LABELS, LOW
 
 LIST_PAGES = ["products", "stock", "orders"]
-ALL_PAGES = LIST_PAGES + ["dashboard", "order-new"]
+ALL_PAGES = LIST_PAGES + ["dashboard", "order-new", "receive-stock"]
 PARTIAL = {PARTIAL_HEADER: PARTIAL_VALUE}
 
 

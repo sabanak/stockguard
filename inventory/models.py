@@ -35,6 +35,25 @@ class StockLevel(models.Model):
         return f"{self.product.sku} @ {self.warehouse}: {self.quantity}"
 
 
+class Delivery(models.Model):
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reference = models.CharField(max_length=100)
+    stock = models.ForeignKey(StockLevel, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["received_by", "reference"],
+                name="unique_delivery_reference_per_user",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="delivery_quantity_positive"
+            ),
+        ]
+
+
 class Order(models.Model):
     client = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
@@ -60,6 +79,11 @@ class StockMovement(models.Model):
     class Reason(models.TextChoices):
         SALE = "sale", "Sale"
         CORRECTION = "correction", "Correction"
+        DELIVERY = "delivery", "Delivery"
+
+    delivery = models.ForeignKey(
+        "Delivery", null=True, blank=True, on_delete=models.PROTECT
+    )
 
     stock = models.ForeignKey(StockLevel, on_delete=models.PROTECT)
     change = models.IntegerField()  # positive = added, negative = removed

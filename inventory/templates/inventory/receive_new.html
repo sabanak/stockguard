@@ -1,0 +1,21 @@
+{% extends base_template %}
+
+{% block content %}
+<div class="eyebrow">Work</div>
+<h1>Receive stock</h1>
+<p class="subheading">Add delivered stock safely, with a record of who received it.</p>
+
+<div class="order-grid">
+  <div class="content-card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Record a delivery</h2>
+        <p class="card-description">The quantity is added to the stock line you choose.</p>
+      </div>
+    </div>
+    <div class="card-body" id="delivery-panel" data-panel>
+      {% include "inventory/_delivery_panel.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}
