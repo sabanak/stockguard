@@ -167,10 +167,11 @@ Every change to a stock quantity creates a `StockMovement` with a signed `change
 | Reason | Created by | User |
 |---|---|---|
 | `sale` | `place_order`, in the same transaction as the order | the account that placed the order |
+| `delivery` | `receive_stock`, in the same transaction as the delivery record | the staff member who received it |
 | `correction` | `StockLevelAdmin.save_model`, when a quantity is changed or a stock line is added in the admin | the admin user |
 
 - The admin records a correction only when the quantity actually changes, using the difference. A new stock line records its opening quantity.
-- `Order` and `StockMovement` use `ReadOnlyAdmin`, so they cannot be added, changed or deleted in the admin. Their pages are view-only.
+- `Order`, `Delivery` and `StockMovement` use `ReadOnlyAdmin`, so they cannot be added, changed or deleted in the admin. Their pages are view-only.
 - `StockMovement.stock` is protected, so a stock level that has movements cannot be deleted.
 - Movements created before the audit trail have the reason `sale` and no user.
 
@@ -193,7 +194,7 @@ To add a new reason: add it to `StockMovement.Reason`, create a migration, set i
 
 To add a page: write a view that calls `render_page`, add a template that extends `base_template`, add the route in `config/urls.py`, and add a menu link with the `data-nav` attribute so the script loads it in place. A `data-refresh="N"` attribute on the page's outer element makes it refresh every N seconds.
 
-The order form panel is a separate fragment, `_order_panel.html`. A background `POST` with `X-Partial: 1` returns just that panel.
+The order and delivery forms are separate fragments, `_order_panel.html` and `_delivery_panel.html`. The script in `base.html` submits any element marked `data-panel` in the background and shows the button's `data-busy` text while it waits. A background `POST` with `X-Partial: 1` returns just that panel.
 
 ## API authentication
 
@@ -251,6 +252,8 @@ Start the server with `python manage.py runserver`, then:
 22. **Sale:** place an order from New order or the API. A Sale movement appears with the account that placed it.
 23. **Read-only:** Orders and Stock movements have no Add button, and an opened row has no Save or Delete button.
 24. **History is protected:** deleting a stock level that has movements is refused.
+25. **Receive stock:** receive a quantity. The message appears without a reload, the stock goes up, and the delivery shows under Recent deliveries.
+26. **Delivery movement:** under Stock movements in the admin, a Delivery row appears with your username, and Deliveries is read-only.
 
 ## Secrets
 
@@ -407,7 +410,7 @@ The navigation script did not run or the link lacks `data-nav`. Open the browser
 
 All styles live in `base.html`. Check that the file was replaced and that the page's template extends `base_template`.
 
-### `NoReverseMatch` for `products`, `stock`, `orders` or `order-new`
+### `NoReverseMatch` for `products`, `stock`, `orders`, `order-new` or `receive-stock`
 
 The route is missing or named differently in `config/urls.py`. The menu uses these names.
 

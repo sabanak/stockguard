@@ -25,6 +25,7 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | Staff web app: New order, Products, Stock levels, Orders (partial loading) | Done |
 | Order references unique per client | Done |
 | Audit trail: every stock change has a reason and a user, and orders and movements are read-only in the admin | Done |
+| Receive stock page: deliveries add stock safely and are recorded | Done |
 | API authentication (one token per client) | Done |
 
 ## Tech stack
@@ -45,7 +46,8 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 | `Warehouse` | A place that holds stock |
 | `StockLevel` | Quantity of one product in one warehouse (one row per pair, never negative) |
 | `Order` | A customer order, placed by a client (the API user or staff member) with a `reference` that is unique per client |
-| `StockMovement` | An audit record for every stock change, with a reason (sale or correction) and the user responsible |
+| `Delivery` | Stock received by a staff member, with a `reference` that is unique per user |
+| `StockMovement` | An audit record for every stock change, with a reason (sale, delivery or correction) and the user responsible |
 | `LowStockAlert` | A warning raised when a stock level reaches its product's reorder level |
 
 ### Design decisions
@@ -54,12 +56,13 @@ StockGuard keeps one reliable stock count, rejects orders that would push stock 
 - **Idempotent orders:** each order has a `reference` that is unique per client, enforced by a database constraint on client and reference. The service checks for an existing order after taking the lock, so a repeated request from the same client returns the original order and reduces stock only once. Two clients can use the same reference without affecting each other, and a same-moment clash on different stock lines is caught and answered with the winning order instead of an error.
 - **Audit trail:** the order, the stock change and the `StockMovement` are written in one transaction, so all three succeed or none do. A manual quantity change in the admin is saved as a correction movement with the difference and the admin user. Orders and movements cannot be added, edited or deleted in the admin, and a stock level that has movements cannot be deleted.
 - **One open alert per item:** a partial unique constraint allows only one unresolved `LowStockAlert` per stock level, so overlapping checks cannot create duplicates. An alert is resolved automatically when stock recovers, and a later drop opens a new one.
+- **Idempotent deliveries:** each delivery has a reference that is unique per user, enforced by a database constraint, and the stock row is locked while it is added. A repeated submit never adds the stock twice, and simultaneous deliveries add up exactly.
 - **Authenticated API:** the order view requires a token (`Authorization: Token <key>`). Each client gets its own token, which can be revoked by deleting it in the admin. A staff session alone does not authenticate API calls.
 - **Database constraints:** a unique constraint on product and warehouse, a positive-quantity check on orders, and unsigned quantity fields back up the application code.
 
 ## Who does what
 
-- **Staff** sign in with an account that has the staff flag. They use the staff web app (dashboard, New order, Products, Stock levels, Orders) and the admin site, where they manage products, warehouses and stock levels.
+- **Staff** sign in with an account that has the staff flag. They use the staff web app (dashboard, New order, Receive stock, Products, Stock levels, Orders) and the admin site, where they manage products, warehouses and stock levels.
 - **API clients** are accounts created for programs, such as a till or a website, each with its own token. They can only send orders to the order API.
 - **The system** applies the same rules to every order. The `check_low_stock` command opens and resolves alerts when someone runs it.
 
@@ -71,6 +74,7 @@ A **client** is the account that placed an order. A movement's **user** is the a
 |---|---|---|---|
 | An API client sends an order with its token | that client | Sale | that client |
 | A staff member uses New order | that staff member | Sale | that staff member |
+| A staff member records a delivery on Receive stock | none | Delivery | that staff member |
 | An admin changes a quantity in the admin | none | Correction | that admin |
 
 ```mermaid
@@ -85,6 +89,10 @@ flowchart TD
     order --> levels
     order --> orders[("Orders")]
     order --> moves
+    web --> receive["receive_stock"]
+    receive --> levels
+    receive --> deliveries[("Deliveries")]
+    receive --> moves
     check["check_low_stock<br/>run by hand"] --> alerts[("Alerts")]
 ```
 
@@ -244,6 +252,7 @@ Staff sign in with their admin account and use the same layout and menu througho
 
 - **Dashboard:** `/dashboard/`, described above.
 - **New order:** `/orders/new/` places an order through the same `place_order` service as the API. Each form carries a unique reference, so a double click or refresh cannot place the order twice.
+- **Receive stock:** `/receive/` adds delivered stock to a stock line. Each delivery has its own record and a unique reference, so a double click or refresh cannot add it twice.
 - **Products, Stock levels, Orders:** `/products/`, `/stock/` and `/orders/` list the records, each with an **Open in admin** button.
 
 Clicking a menu item loads only the page content and swaps it in, so the menu stays put and the browser's back button still works. The server sends a content-only fragment when the request carries the header `X-Partial: 1`, and the full page otherwise, so every page also works without JavaScript. The dashboard and list pages refresh themselves in the background, and the order form submits in the background and updates in place.
@@ -262,6 +271,8 @@ Values that could change live in one place, the `STOCKGUARD` block in `config/se
 | `LIST_REFRESH_SECONDS` | `STOCKGUARD_LIST_REFRESH_SECONDS` | `30` | How often the record pages refresh |
 | `REFERENCE_PREFIX` | `STOCKGUARD_REFERENCE_PREFIX` | `WEB` | Prefix of references made by New order |
 | `REFERENCE_LENGTH` | `STOCKGUARD_REFERENCE_LENGTH` | `12` | Length of the random part of a reference |
+| `DELIVERY_REFERENCE_PREFIX` | `STOCKGUARD_DELIVERY_REFERENCE_PREFIX` | `RCV` | Prefix of references made by Receive stock |
+| `RECENT_DELIVERIES` | `STOCKGUARD_RECENT_DELIVERIES` | `5` | Deliveries listed under Receive stock |
 
 Links are never typed into the code. Python builds them with `reverse()` and templates with `{% url %}`, and a test fails if application code contains a typed link. Percentages, bar widths and status labels are calculated in the views, not in the templates.
 
@@ -273,7 +284,7 @@ ruff check .        # lint
 ruff format --check .
 ```
 
-The test suite covers the order service, the order API (including authentication), the alert check, the dashboard, the staff pages, the audit trail and the configuration options. The shared fixtures generate unique names and users, and the API tests derive their quantities and totals from the starting stock. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
+The test suite covers the order service, the order API (including authentication), the alert check, the dashboard, the staff pages, the audit trail, deliveries and the configuration options. The shared fixtures generate unique names and users, and the API tests derive their quantities and totals from the starting stock. It includes a concurrency test: 100 simultaneous orders for 10 units must produce exactly 10 successful orders and leave stock at zero. This test needs PostgreSQL, because SQLite does not provide the same row locking.
 
 GitHub Actions runs ruff and pytest on every push to `main` and every pull request, against a PostgreSQL service container.
 
@@ -291,6 +302,7 @@ stockguard/
 │   ├── alerts.py              # low-stock check logic
 │   ├── dashboard.py           # staff dashboard view
 │   ├── orders_ui.py           # New order page
+│   ├── deliveries_ui.py       # Receive stock page
 │   ├── lists.py               # Products, Stock levels and Orders pages
 │   ├── forms.py               # order form
 │   ├── pages.py               # full page or content-only fragment
@@ -316,7 +328,7 @@ stockguard/
 - Charts are drawn with CSS, so they have no tooltips or zoom.
 - The partial loading script has no automated browser tests. The server side is tested.
 - Orders cannot be cancelled or returned.
-- Stock is received by editing a quantity in the admin. The edit is recorded as a correction, but there is no separate delivery record.
+- Stock quantities can still be edited directly in the admin. Each edit is recorded as a correction, and the Receive stock page is the way to record a delivery.
 - Stock movements can be viewed in the admin only, not in the staff web app.
 - Orders and movements from before the audit trail have no recorded user.
 - Alerts are created when `check_low_stock` runs, not the moment stock drops.
