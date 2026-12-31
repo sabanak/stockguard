@@ -160,12 +160,29 @@ The view sends these values to the template:
 
 The charts use only CSS, so there is no JavaScript library to maintain. The pie chart is a conic gradient, and the bar widths are calculated in the template with `widthratio`.
 
+## Audit trail
+
+Every change to a stock quantity creates a `StockMovement` with a signed `change`, a `reason` and the `user` responsible.
+
+| Reason | Created by | User |
+|---|---|---|
+| `sale` | `place_order`, in the same transaction as the order | the account that placed the order |
+| `correction` | `StockLevelAdmin.save_model`, when a quantity is changed or a stock line is added in the admin | the admin user |
+
+- The admin records a correction only when the quantity actually changes, using the difference. A new stock line records its opening quantity.
+- `Order` and `StockMovement` use `ReadOnlyAdmin`, so they cannot be added, changed or deleted in the admin. Their pages are view-only.
+- `StockMovement.stock` is protected, so a stock level that has movements cannot be deleted.
+- Movements created before the audit trail have the reason `sale` and no user.
+
+To add a new reason: add it to `StockMovement.Reason`, create a migration, set it where the stock change happens, and add a test in `test_audit.py`.
+
 ## Rules for application code
 
 - **No typed links.** Use `reverse("name")` in Python and `{% url 'name' %}` in templates. `test_no_hardcoded_links.py` fails if a link such as `/admin/` is typed into application code.
 - **No tunable values in logic.** Read them with `option("NAME")` from `inventory/config.py`. To add one, add it to the `STOCKGUARD` block in `config/settings.py` with an environment variable, document it in the README table, and add a test in `test_config.py`.
 - **Calculations belong in views.** Templates display values. Percentages, widths and status labels are computed in the view, with the status logic in `inventory/status.py`.
 - **Dates use Django's locale formats,** such as `SHORT_DATETIME_FORMAT`, not typed patterns.
+- **Every stock change is recorded.** Code that changes a quantity creates a `StockMovement` with a reason and the responsible user in the same transaction. Never update `StockLevel.quantity` without one.
 
 ## Staff pages and partial loading
 
@@ -230,6 +247,10 @@ Start the server with `python manage.py runserver`, then:
 18. **New order page:** place an order. The message appears without a page reload, stock in the dropdown drops, and the order shows under Recent orders.
 19. **Menu:** click Products, Stock levels and Orders. The content swaps without a flash, the URL and highlight change, and the back button returns to the previous page.
 20. **Background refresh:** change a stock quantity in the admin. The dashboard updates within 10 seconds without a reload.
+21. **Correction:** under Stock movements in the admin, the change from step 20 appears with the reason Correction, the difference and your username.
+22. **Sale:** place an order from New order or the API. A Sale movement appears with the account that placed it.
+23. **Read-only:** Orders and Stock movements have no Add button, and an opened row has no Save or Delete button.
+24. **History is protected:** deleting a stock level that has movements is refused.
 
 ## Secrets
 
@@ -361,6 +382,14 @@ The charts need at least one stock line. With none, the dashboard shows "nothing
 ### Dashboard test fails on `HEALTHY` or `LOW STOCK`
 
 The tests check the labels in the template. If you change the badge wording in `dashboard.html`, update `test_dashboard.py` to match.
+
+### `NOT NULL constraint failed` on `reason`
+
+The migration that adds `reason` and `user` was not applied (run `python manage.py migrate`), or code created a `StockMovement` without a reason. Every movement needs one.
+
+### An order or movement cannot be edited in the admin
+
+That is deliberate: both are read-only so the audit trail cannot be changed by hand. Stock quantities are changed on the stock level, which records a correction.
 
 ### `KeyError` for a `STOCKGUARD` option
 
