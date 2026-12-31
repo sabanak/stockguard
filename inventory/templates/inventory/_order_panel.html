@@ -18,7 +18,7 @@
     {% for error in form.quantity.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
   </div>
 
-  <button class="btn-primary" type="submit">Place order</button>
+  <button class="btn-primary" type="submit" data-busy="Placing order...">Place order</button>
 </form>
 
 <h3 class="card-title" style="margin-top: 28px;">Recent orders</h3>
